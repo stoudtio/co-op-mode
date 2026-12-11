@@ -16,6 +16,7 @@ const flag = (name: string) => args.includes(name);
 const value = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 
 const apiKey = process.env['WORKSHOP_ANTHROPIC_API_KEY'];
+delete process.env['WORKSHOP_ANTHROPIC_API_KEY']; // only the agent gets it, passed explicitly
 if (!apiKey) {
   console.error('Set WORKSHOP_ANTHROPIC_API_KEY to the Workshop’s own spend-capped key. It never falls back to another key.');
   process.exit(1);

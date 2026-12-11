@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cleanEnv, nodeSandboxed } from '../src/sandbox.ts';
+import { makeJail, nodeSandboxed } from '../src/sandbox.ts';
 
 // Real sandbox-exec runs: the Workshop is Mac-only, and CI runs this on macOS.
 const home = mkdtempSync(join(homedir(), '.workshop-sandbox-test-'));
@@ -33,9 +33,20 @@ describe('the test and dev-server sandbox', () => {
     expect(await attempt(`fetch('http://1.1.1.1').then(()=>console.log('ONLINE'),()=>console.log('offline'))`)).toBe('offline');
   });
 
-  it('starts with no keys in the environment', () => {
+  it('cannot run other programs, so no shell, osascript, open or ps', async () => {
+    const code = `const cp=require('child_process');for(const b of ['/bin/sh','/usr/bin/osascript','/usr/bin/open','/bin/ps']){try{cp.execFileSync(b,['-c','true'],{stdio:'pipe'});console.log('RAN',b)}catch(e){console.log(e.code)}}`;
+    expect((await attempt(code)).split('\n')).toEqual(['EPERM', 'EPERM', 'EPERM', 'EPERM']);
+  });
+
+  it('cannot signal processes outside the sandbox', async () => {
+    expect(await attempt(`try{process.kill(${process.pid},0);console.log('SIGNALLED')}catch(e){console.log(e.code)}`)).toBe('EPERM');
+  });
+
+  it('starts with no keys in the environment', async () => {
     process.env['ANTHROPIC_API_KEY'] = 'should-not-leak';
-    const env = cleanEnv();
-    expect(Object.keys(env).sort()).toEqual(['HOME', 'NODE_ENV', 'PATH']);
+    const jail = makeJail();
+    expect(Object.keys(jail.env).sort()).toEqual(['HOME', 'NODE_ENV', 'PATH', 'TMPDIR']);
+    jail.dispose();
+    expect(await attempt(`console.log(Object.keys(process.env).filter(k=>/KEY|TOKEN/.test(k)).length)`)).toBe('0');
   });
 });
