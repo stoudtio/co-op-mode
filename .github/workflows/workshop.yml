@@ -1,0 +1,36 @@
+name: Workshop
+
+on:
+  pull_request:
+    paths:
+      - 'tools/workshop/**'
+      - '.github/workflows/workshop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/workshop/**'
+      - '.github/workflows/workshop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: tools/workshop
+
+jobs:
+  test:
+    # macOS: the Workshop uses sandbox-exec, and its sandbox tests run for real.
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: tools/workshop/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/workshop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
