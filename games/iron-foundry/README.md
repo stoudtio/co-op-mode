@@ -4,6 +4,10 @@ A third-person 3D platformer-collector set in a foundry. The Co-designer designs
 
 This is the empty starting point: a lit foundry floor. Axel, the jump and everything else are built on camera.
 
+![Axel's origin art](design/axel.png)
+
+Axel started as the Co-designer's idea, turned into a picture with an AI image tool (ChatGPT). That picture is the brief the Workshop builds from. Everything in the game itself is built in code.
+
 ## Run it
 
 ```bash

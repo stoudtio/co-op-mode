@@ -17,7 +17,7 @@ Glossary for co-op-mode: a parent and kid building a video game in public, and f
 - **Checkpoint**: where Axel respawns after a Hazard.
 - **The Machine**: the big foundry machine that powers up when every Gear is collected. Powering it up wins v0.
 - **Code-built**: made by the AI as TypeScript (shapes, procedural textures, ZzFX sounds, Tone.js music), not imported. The default for every model, texture, sound and track in v0.
-- **Asset ledger**: `games/iron-foundry/ASSETS.md`, which lists every non-code-built asset with its source, licence and URL. Only CC0 imports and the Co-designer's own drawings are allowed. The build fails on an unlisted asset, and the Publish checklist builds credits from it.
+- **Asset ledger**: `games/iron-foundry/ASSETS.md`, which lists every non-code-built asset with its source, licence and URL. Only CC0 imports, the Co-designer's own drawings and Axel's origin art (the one AI-generated image, from the Co-designer's prompt) are allowed. The build fails on an unlisted asset, and the Publish checklist builds credits from it.
 - **Migration**: the later move from v0's Three.js stack to "something better". Decided after the Co-designer has played v0.
 
 ## The Series

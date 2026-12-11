@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Every asset that is not code-built must be listed in ASSETS.md (#29).
+// Every asset that is not code-built must be listed in ASSETS.md (#29),
+// including design references that never ship in the game bundle.
 const root = join(import.meta.dirname, '..');
 const assetExtensions = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ktx2', '.hdr', '.exr',
@@ -31,8 +32,8 @@ describe('asset ledger', () => {
     expect(ledger).toContain('| Path | What it is | Source | Licence | URL |');
   });
 
-  it('lists every non-code asset under public/ and src/', () => {
-    const unlisted = [...assetFiles('public'), ...assetFiles('src')].filter((f) => !listed.has(f));
+  it('lists every non-code asset under public/, src/ and design/', () => {
+    const unlisted = [...assetFiles('public'), ...assetFiles('src'), ...assetFiles('design')].filter((f) => !listed.has(f));
     expect(unlisted, 'add these to ASSETS.md with source and licence').toEqual([]);
   });
 
