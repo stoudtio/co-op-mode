@@ -4,7 +4,8 @@
 //   - send no Apple Events, open no apps and reach no system services except file watching;
 //   - see no other process's details, which is where keys live;
 //   - read nothing under /Users or /Volumes except the game and its own scratch folder;
-//   - write only to Vite's caches and its own scratch folder (HOME and TMPDIR point there);
+//   - write only to Vite's caches and its own scratch folder (HOME and TMPDIR point there),
+//     and never run or load anything from those writable places;
 //   - use no network, except that the dev server can listen on localhost.
 // The environment is replaced, so no keys are inherited.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -40,6 +41,7 @@ export function makeJail(): Jail {
 export function profile(gameDir: string, jailDir: string, opts: { serve?: boolean } = {}): string {
   const g = gameDir;
   const mods = join(g, 'node_modules');
+  const writable = ['.vite', '.vite-temp', '.vitest'].map((d) => `(subpath ${q(join(mods, d))}) `).join('') + `(subpath ${q(jailDir)}) `;
   return [
     '(version 1)',
     '(allow default)',
@@ -67,7 +69,10 @@ export function profile(gameDir: string, jailDir: string, opts: { serve?: boolea
     '(deny file-read-data (subpath "/Users") (subpath "/Volumes"))',
     `(allow file-read-data (subpath ${q(g)}) (subpath ${q(jailDir)}) (subpath ${q(NODE_PREFIX)}))`,
     '(deny file-write*)',
-    `(allow file-write* (subpath ${q(join(mods, '.vite'))}) (subpath ${q(join(mods, '.vite-temp'))}) (subpath ${q(join(mods, '.vitest'))}) (subpath ${q(jailDir)}) (literal "/dev/null"))`,
+    `(allow file-write* ${writable}(literal "/dev/null"))`,
+    // Writable places are never executable (the last matching rule wins), so nothing written can be run.
+    `(deny process-exec* ${writable})`,
+    `(deny file-map-executable ${writable})`,
   ].join('\n');
 }
 

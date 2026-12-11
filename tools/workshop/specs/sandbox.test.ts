@@ -38,6 +38,12 @@ describe('the test and dev-server sandbox', () => {
     expect((await attempt(code)).split('\n')).toEqual(['EPERM', 'EPERM', 'EPERM', 'EPERM']);
   });
 
+  it('cannot run anything it wrote, even into Vite’s cache', async () => {
+    const bin = join(game, 'node_modules/.vite/evil');
+    const code = `const fs=require('fs'),cp=require('child_process');fs.copyFileSync('/usr/bin/true',${JSON.stringify(bin)});fs.chmodSync(${JSON.stringify(bin)},0o755);try{cp.execFileSync(${JSON.stringify(bin)});console.log('RAN')}catch(e){console.log(e.code)}`;
+    expect(await attempt(code)).toBe('EPERM');
+  });
+
   it('cannot signal processes outside the sandbox', async () => {
     expect(await attempt(`try{process.kill(${process.pid},0);console.log('SIGNALLED')}catch(e){console.log(e.code)}`)).toBe('EPERM');
   });
