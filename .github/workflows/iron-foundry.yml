@@ -1,0 +1,75 @@
+name: Iron Foundry
+
+on:
+  pull_request:
+    paths:
+      - 'games/iron-foundry/**'
+      - '.github/workflows/iron-foundry.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'games/iron-foundry/**'
+      - '.github/workflows/iron-foundry.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: games/iron-foundry
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: games/iron-foundry/.nvmrc
+          cache: npm
+          cache-dependency-path: games/iron-foundry/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}games/iron-foundry/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: games/iron-foundry/.nvmrc
+          cache: npm
+          cache-dependency-path: games/iron-foundry/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # The repo has one Pages site, so assemble it at the site level: the game
+      # lives at /games/iron-foundry/, leaving room for other pages later.
+      - name: Assemble the site
+        working-directory: .
+        run: |
+          mkdir -p _site/games
+          cp -r games/iron-foundry/dist _site/games/iron-foundry
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
