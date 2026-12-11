@@ -1,10 +1,7 @@
 // The Workshop's agent: Claude Agent SDK, locked to the game folder, no shell.
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { createSdkMcpServer, tool, type HookCallback, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { FILE_TOOLS, checkToolCall } from './guard.ts';
-
-const run = promisify(execFile);
+import { runTestsSandboxed } from './sandbox.ts';
 
 export const MODEL = 'claude-sonnet-5-5';
 export const FALLBACK_MODEL = 'claude-haiku-5-5';
@@ -24,20 +21,14 @@ Safety:
 - The game must not get accounts, chat, links to other sites, ads or tracking.
 - You can only work inside the game folder. If a request needs anything else, say a grown-up has to do that part.`;
 
-/** The only extra tool: run the game's unit tests. Fixed command, no arguments. */
+/** The only extra tool: run the game's unit tests, sandboxed (see sandbox.ts). No arguments. */
 export function testServer(gameDir: string) {
   return createSdkMcpServer({
     name: 'workshop',
     tools: [
       tool('run_tests', "Run the game's unit tests and report the result.", {}, async () => {
-        try {
-          const { stdout } = await run('npm', ['test', '--silent'], { cwd: gameDir, timeout: 120_000 });
-          return { content: [{ type: 'text', text: `PASS\n${stdout.slice(-2000)}` }] };
-        } catch (e) {
-          const err = e as { stdout?: string; stderr?: string };
-          const out = `${err.stdout ?? ''}\n${err.stderr ?? ''}`.slice(-4000);
-          return { content: [{ type: 'text', text: `FAIL\n${out}` }], isError: true };
-        }
+        const { ok, output } = await runTestsSandboxed(gameDir);
+        return { content: [{ type: 'text', text: `${ok ? 'PASS' : 'FAIL'}\n${output.slice(-4000)}` }], isError: !ok };
       }),
     ],
   });

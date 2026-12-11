@@ -72,3 +72,30 @@ describe('the path guard', () => {
     expect(out.hookSpecificOutput?.permissionDecision).toBe('deny');
   });
 });
+
+describe('the path guard, hardened', () => {
+  it('keeps tooling files read-only, so tests and Vite never run agent-written config', () => {
+    ok('Read', { file_path: 'package.json' });
+    for (const f of ['package.json', 'package-lock.json', 'vite.config.ts', 'vitest.config.ts', 'playwright.config.ts', 'tsconfig.json', '.npmrc', 'e2e/smoke.spec.ts']) {
+      no('Write', { file_path: f });
+      no('Edit', { file_path: f });
+    }
+    ok('Write', { file_path: 'specs/gear.test.ts' });
+    ok('Write', { file_path: 'public/sounds/clank.json' });
+    ok('Edit', { file_path: 'ASSETS.md' });
+    ok('Edit', { file_path: 'index.html' });
+  });
+
+  it('refuses brace, extglob and tilde globs', () => {
+    no('Glob', { pattern: '{..,src}/**' });
+    no('Glob', { pattern: '{/Users,src}/**' });
+    no('Glob', { pattern: '@(..)/*' });
+    no('Glob', { pattern: '~/**' });
+    no('Grep', { pattern: 'x', glob: '{../..,src}/**' });
+  });
+
+  it('refuses blocked folders whatever their case', () => {
+    no('Read', { file_path: 'Node_Modules/three/index.js' });
+    no('Write', { file_path: 'src/../.GIT/config' });
+  });
+});

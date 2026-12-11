@@ -7,8 +7,18 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 /** Built-in tools the Workshop may use. Bash is deliberately absent. */
 export const FILE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'] as const;
 
-/** Folders inside the game the agent must never touch. */
+/** Folders inside the game the agent must never touch (compared lower-cased: macOS ignores case). */
 const BLOCKED_SEGMENTS = new Set(['node_modules', '.git', 'dist', 'test-results', 'playwright-report']);
+
+/**
+ * Where the agent may write. Everything else in the game folder, such as package.json, the lockfile
+ * and the vite/vitest/playwright configs, runs as tooling outside the browser, so it stays read-only.
+ */
+const WRITABLE_DIRS = ['src', 'specs', 'public'];
+const WRITABLE_FILES = ['index.html', 'assets.md'];
+
+/** Globs may use only plain characters, so brace, extglob and tilde tricks can't widen them. */
+const SAFE_GLOB = /^[A-Za-z0-9_\-./*?]+$/;
 
 export type GuardResult = { allow: true } | { allow: false; reason: string };
 
@@ -22,21 +32,26 @@ function realish(p: string): string {
     tail.unshift(cur.slice(parent.length + (parent.endsWith(sep) ? 0 : 1)));
     cur = parent;
   }
-  return resolve(realpathSync(cur), ...tail);
+  return resolve(realpathSync.native(cur), ...tail);
 }
 
 /** Is `target` (absolute or relative to `root`) inside `root`, and not in a blocked folder? */
-export function checkPath(root: string, target: string): GuardResult {
+export function checkPath(root: string, target: string, write = false): GuardResult {
   if (target.includes('\0')) return { allow: false, reason: 'Bad path.' };
-  const realRoot = realpathSync(root);
+  const realRoot = realpathSync.native(root);
   const abs = realish(isAbsolute(target) ? target : resolve(realRoot, target));
   const rel = relative(realRoot, abs);
   if (rel === '') return { allow: true };
   if (rel.startsWith('..') || isAbsolute(rel)) {
     return { allow: false, reason: 'The Workshop can only work inside the game folder.' };
   }
-  if (rel.split(sep).some((s) => BLOCKED_SEGMENTS.has(s))) {
+  const parts = rel.toLowerCase().split(sep);
+  if (parts.some((s) => BLOCKED_SEGMENTS.has(s))) {
     return { allow: false, reason: 'That folder is off limits.' };
+  }
+  if (write) {
+    const ok = parts.length === 1 ? WRITABLE_FILES.includes(parts[0] ?? '') : WRITABLE_DIRS.includes(parts[0] ?? '');
+    if (!ok) return { allow: false, reason: 'That file is set up by a grown-up, so the Workshop leaves it alone.' };
   }
   return { allow: true };
 }
@@ -70,12 +85,12 @@ export function checkToolCall(root: string, toolName: string, input: unknown): G
   for (const p of paths) {
     // Globs: a leading "/" or any ".." segment could reach outside the root.
     if ((toolName === 'Glob' && p === args['pattern']) || (toolName === 'Grep' && p === args['glob'])) {
-      if (isAbsolute(p) || p.split(/[\\/]/).includes('..')) {
+      if (!SAFE_GLOB.test(p) || isAbsolute(p) || p.split('/').includes('..')) {
         return { allow: false, reason: 'Patterns must stay inside the game folder.' };
       }
       continue;
     }
-    const r = checkPath(root, p);
+    const r = checkPath(root, p, toolName === 'Edit' || toolName === 'Write');
     if (!r.allow) return r;
   }
   return { allow: true };

@@ -2,10 +2,12 @@
 // Usage: WORKSHOP_ANTHROPIC_API_KEY=... npm start -- [--repo <path>] [--quiet]
 //   /pause, /resume   Jason's control: while paused, nothing reaches the agent
 //   /quit             stop
-import { spawn, execFile } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { buildOptions } from './agent.ts';
+import { serveSandboxed } from './sandbox.ts';
 import { GAME_PATH, History, openSession } from './history.ts';
 import { Workshop, agentSession } from './session.ts';
 
@@ -25,13 +27,19 @@ const dir = await openSession(repo, date);
 const gameDir = join(dir, GAME_PATH);
 console.log(`Workshop session: ${dir} (branch workshop/${date})`);
 
-const vite = spawn('npm', ['run', 'dev'], { cwd: gameDir, stdio: 'ignore' });
+// Install from the lockfile (which the agent can't edit) before anything runs agent code.
+if (!existsSync(join(gameDir, 'node_modules'))) execFileSync('npm', ['ci', '--silent'], { cwd: gameDir, stdio: 'inherit' });
+const vite = serveSandboxed(gameDir);
 const history = await History.open(dir);
 const agent = agentSession(buildOptions({ gameDir, apiKey }));
 const workshop = new Workshop(history, agent.turn);
 
+// Local macOS voice. The text goes in on stdin, so a reply starting with "-" can't become a flag.
 const speak = (text: string) => {
-  if (!flag('--quiet') && text) execFile('say', [text], () => undefined); // local macOS voice
+  if (flag('--quiet') || !text) return;
+  const say = spawn('say', ['-f', '-'], { stdio: ['pipe', 'ignore', 'ignore'] });
+  say.on('error', () => undefined);
+  say.stdin.end(text);
 };
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });

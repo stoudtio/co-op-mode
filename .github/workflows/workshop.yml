@@ -21,7 +21,8 @@ defaults:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # macOS: the Workshop uses sandbox-exec, and its sandbox tests run for real.
+    runs-on: macos-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
