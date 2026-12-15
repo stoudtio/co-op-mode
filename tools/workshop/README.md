@@ -1,6 +1,6 @@
-# The Workshop
+# The Workshop CLI prototype
 
-The Co-designer's voice agent for building Iron Foundry on camera (#33, decisions in #29).
+This is the original typed Claude prototype. Use synthetic requests only. Request text can appear in Git commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
 
 ## What it does
 
@@ -22,14 +22,14 @@ The Co-designer's voice agent for building Iron Foundry on camera (#33, decision
 ## Not yet
 
 - **Speech to text:** hold-to-talk is waiting for the engine benchmark (#32). For now, type what the Co-designer says.
-- **The 60-second check:** "sentence to playing the change in 60 s or less, on 10 requests" needs a live run with the Workshop's key.
+- **The 60-second check:** requires ten spoken changes on the paired Macs with Astra. A typed run cannot qualify.
 
 ## Run
 
 ```sh
 cd tools/workshop
 npm ci
-WORKSHOP_ANTHROPIC_API_KEY=... npm start        # add -- --quiet to mute speech
+npm start  # requires the dedicated key in the environment. Add -- --quiet to mute speech.
 ```
 
 Commands: `/pause`, `/resume`, `/quit`. The game runs at http://localhost:5173.

@@ -1,8 +1,8 @@
 # Iron Foundry
 
-A third-person 3D platformer-collector set in a foundry. The Co-designer designs it, and AI builds it by voice, on camera, for the **Co-op Mode** series. See the map: [Wayfinder: Iron Foundry v0 + build-in-public Episode 1](https://github.com/stoudtio/co-op-mode/issues/14).
+A third-person 3D platformer for Co-op Mode. The Co-designer shapes the game through play. See the [delivery plan](../../docs/architecture.md).
 
-This is the empty starting point: a lit foundry floor. Axel, the jump and everything else are built on camera.
+The scaffold currently shows a lit foundry floor. For the first encounter, Axel will already be able to move and jump. The Co-designer chooses the first creation on camera.
 
 ![Axel's origin art](design/axel.png)
 
