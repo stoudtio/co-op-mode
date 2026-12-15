@@ -1,4 +1,4 @@
-import { level } from './game/level';
+import { level as foundry, training } from './game/level';
 import { createPhysics, disposePhysics, initPhysics } from './game/physics';
 import { createInitialState } from './game/state';
 import { step } from './game/step';
@@ -6,6 +6,9 @@ import { FIXED_DT, MAX_FRAME_DT } from './game/tuning';
 import type { GameState } from './game/types';
 import { createKeyboard } from './input/keyboard';
 import { createView, type View } from './render/scene';
+
+import { hud } from './input/hud';
+import { workshop } from './input/workshop';
 
 // Wires game, input and render together, and keeps GameState alive across
 // hot reloads: when the AI edits any module, Vite re-runs this file, which
@@ -20,6 +23,11 @@ declare global {
   }
 }
 
+const params = new URLSearchParams(location.search);
+const privateBuild = import.meta.env.DEV || import.meta.env.MODE === 'console';
+const practice = privateBuild && params.has('training');
+const level = practice ? training : foundry;
+document.title = level.name;
 const hot = import.meta.hot;
 const data = (hot?.data ?? {}) as HotData;
 const state = data.state ?? createInitialState(level);
@@ -36,20 +44,24 @@ async function start() {
   const keyboard = createKeyboard();
   const container = document.getElementById('app');
   if (!container) throw new Error('#app is missing from index.html');
-  const view: View | null = headless ? null : createView(container, level);
+  const view: View | null = headless ? null : createView(container, level, practice);
 
+  const controls = view ? hud(container, state, practice) : null;
+  const controller = new AbortController();
+  if (privateBuild && params.has('workshop') && controls && view)
+    workshop(controls.ui, state, view, controller.signal);
   let raf = 0;
   let last = performance.now();
   let acc = 0;
   const frame = (now: number) => {
     acc += Math.min((now - last) / 1000, MAX_FRAME_DT);
     last = now;
-    const input = keyboard.read();
     while (acc >= FIXED_DT) {
-      step(state, physics, input);
+      step(state, physics, keyboard.read());
       acc -= FIXED_DT;
     }
-    view?.render(state, acc / FIXED_DT);
+    controls?.update();
+    view?.render(state);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
@@ -58,6 +70,8 @@ async function start() {
 
   hot?.dispose(() => {
     cancelAnimationFrame(raf);
+    controller.abort();
+    controls?.ui.remove();
     keyboard.dispose();
     view?.dispose();
     disposePhysics(physics);
