@@ -81,6 +81,8 @@ def credits():
 def ingest(n, path):
     manifest = external(path)
     spec = read(manifest)
+    if "episode" in spec and spec["episode"] != n:
+        raise ValueError("Select the matching episode before import")
     session = spec["sessionId"]
     if not session or not isinstance(session, str):
         raise ValueError("Session ID required")
@@ -323,6 +325,8 @@ def act(n, d):
                     if not other["published"]:
                         verify(other)
                     s["episode1Revision"] = other["revision"]
+                elif n == 1 and not (load(0) or {}).get("published"):
+                    raise ValueError("Publish Episode 0 first")
                 if op == "check":
                     return
                 s.update(

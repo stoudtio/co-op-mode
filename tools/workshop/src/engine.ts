@@ -8,7 +8,7 @@ import { revisions } from './revisions.ts';
 // then discard coordinates and any extra fields before contacting the provider.
 const coordinate = z.number().finite();
 const surface = z.object({
-  id: z.enum(['floor', 'platform', 'block']),
+  id: z.string().regex(/^(floor|platform|block|group-[1-8])$/),
   point: z.object({ x: coordinate, y: coordinate, z: coordinate }),
   version: z.string().optional(),
 });
@@ -61,7 +61,12 @@ export async function createEngine(options: { repo: string; gameDir: string } & 
       const current = history.bounce;
       const items = history.scene;
       if (!action) {
-        const edit = intent && plan(intent, items, parsed?.data?.point);
+        const hit = parsed?.data?.id;
+        const group = hit?.startsWith('group-') ? Number(hit.slice(6)) : undefined;
+        if (group && !items.some(item => item.group === group)) return answer('no-change', 'Please point again.');
+        const chosen = intent && intent.action !== 'create' && intent.group === undefined && group
+          ? { ...intent, group } : intent;
+        const edit = chosen && plan(chosen, items, parsed?.data?.point);
         if (!edit) return answer('no-change', 'Try building a trampoline or a spinning blue cube.');
         if (edit.removed) {
           await history.stage(current, edit.removed, signal);

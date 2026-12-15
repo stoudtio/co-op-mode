@@ -213,6 +213,8 @@ echo '{"transcription":[{"text":"hello","offsets":{"from":1000,"to":1500}},{"tex
                 with self.assertRaisesRegex(ValueError, "Delivery"):
                     self.act("publish")
                 asset.write_text("v1")
+        with self.assertRaisesRegex(ValueError, "Episode 0"):
+            self.act("publish", 1)
         self.assertFalse(self.act("check")["published"])
         self.act("publish")
         with self.assertRaises(ValueError):

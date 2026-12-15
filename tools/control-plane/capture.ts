@@ -38,6 +38,7 @@ export class Capture {
   message = 'OBS offline'
   episode = '00'
   heartbeat = 0
+  budget?: { reservations: number; synthetic: boolean }
   armed?: { episode: string; mode: 'development' | 'showtime' }
   starting = false
   stopPending = false

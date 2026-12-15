@@ -18,6 +18,12 @@ final class Room: ObservableObject {
   private var monitor: Any?
   private var timer: Timer?
   private var target: Any?
+  private var displayedRevision: String?
+  func versioned(_ target: Any?) -> Any? {
+    guard var aim = target as? [String: Any], let revision = displayedRevision else { return target }
+    aim["version"] = revision
+    return aim
+  }
   private var lastStatus = Date.distantPast
   @Published var recording: Bool?
   @Published var enabled = false
@@ -67,11 +73,11 @@ final class Room: ObservableObject {
     game.event = { [weak self] name, detail in
       guard let self else { return }
       if name == "spark-mic", let held = detail["held"] as? Bool {
-        if held { self.target = detail["target"] }
+        if held { self.target = self.versioned(detail["target"]) }
         self.mic(held)
       }
       if name == "spark-request", let text = detail["text"] as? String {
-        self.submit(text, target: detail["target"])
+        self.submit(text, target: self.versioned(detail["target"]))
       }
     }
     link.onChange = { [weak self] online in
@@ -161,6 +167,14 @@ final class Room: ObservableObject {
       if !host { game.dispatch("spark-reply", ["kind": "error", "say": "Host unavailable"]) }
       return
     }
+    if !host, let room = result.room, room != (args.contains("--reveal") ? "reveal" : "training") {
+      disable()
+      recording = result.recordingKnown ? result.recording : nil
+      lastStatus = Date()
+      note = "Different room · check the host"
+      return
+    }
+    displayedRevision = result.revision
     switch update.command {
     case "stop":
       recording = result.recordingKnown ? result.recording : nil

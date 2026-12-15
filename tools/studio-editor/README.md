@@ -1,6 +1,6 @@
 # Studio Editor
 
-A standalone local workbench for Episodes 0 and 1. Use **synthetic media only** until recording, privacy, pairing and review have been verified. No upload, remote model, telemetry, account or capture integration. The editor reads the Iron Foundry asset ledger from this checkout.
+A standalone local workbench for Episodes 0 and 1. Use **synthetic media only** until recording, privacy, pairing and review have been verified. No upload, remote model, telemetry or account. Studio Zero hands off closed recordings by local manifest. The editor reads the Iron Foundry asset ledger from this checkout.
 
 ## Start on macOS
 
@@ -23,7 +23,7 @@ Paste the printed path into Import session. Remove that temporary folder and the
 
 ## Studio handoff
 
-Write a UTF-8 JSON manifest outside Git. Select the episode in Studio before import. Media can be absolute or relative to the manifest. Use one continuous local OBS MP4, MOV or MKV with composited camera, picture and audio starting together. For Resolve prefer 30 fps constant-rate MP4/MOV with zero timecode. The library keeps a byte copy and SHA-256 of the original. No file watcher or dependency on another Studio tool is required.
+Use Prepare for Studio Editor in Studio Zero, or write a UTF-8 JSON manifest outside Git. Select the episode in Studio before import. Media can be absolute or relative to the manifest. Use one continuous local OBS MP4, MOV or MKV with composited camera, picture and audio starting together. For Resolve prefer 30 fps constant-rate MP4/MOV with zero timecode. The library keeps a byte copy and SHA-256 of the original. No file watcher or dependency on another Studio tool is required.
 
 ```json
 {
@@ -44,7 +44,7 @@ Only `sessionId` and `media` are required. Times are session-relative integer mi
 
 ## Local speech
 
-Provision a trusted whisper.cpp **1.9.6** binary, large-v3-turbo and compatible Silero VAD model separately. Verify release provenance and pin all three SHA-256 values in `$STUDIO_ROOT/whisper.json` before use. The editor never fetches tools or models. It checks the declared version and each digest. The operator binds the binary digest to its release.
+On the host, the [setup guide](../first-spark/README.md) includes scripts to configure local speech. For manual setup, provision a trusted whisper.cpp **1.9.6** binary, large-v3-turbo and compatible Silero VAD model separately. Verify release provenance and pin all three SHA-256 values in `$STUDIO_ROOT/whisper.json` before use. The editor never fetches tools or models. It checks the declared version and each digest. The operator binds the binary digest to its release.
 
 ```json
 {

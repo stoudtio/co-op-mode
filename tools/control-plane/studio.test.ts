@@ -322,3 +322,41 @@ it('loads a real manifest shape and keeps links offline', async () => {
     state: 'offline',
   })
 })
+
+it('matches the real First Spark heartbeat, timeline and stop protocol', async () => {
+  const { request, obs, capture, lib } = await setup()
+  const client = new URL('../first-spark/studio.mjs', import.meta.url).href
+  const { connectStudio } = await import(client)
+  const studio = connectStudio((url: string, init: RequestInit) =>
+    request(new URL(url).pathname.slice(5), init.body ? JSON.parse(String(init.body)) : undefined),
+  )
+  await studio.heartbeat({ reservations: 2, synthetic: true })
+  expect(capture.budget).toEqual({ reservations: 2, synthetic: true })
+  expect((await request('start', { ...start, mode: 'showtime' })).ok).toBe(true)
+  expect(await studio.recording()).toBe(true)
+  await studio.post({ kind: 'build', eventId: 'test-build' })
+  await studio.post({ kind: 'stop', eventId: 'test-stop' })
+  expect(await studio.recording()).toBe(false)
+  expect(obs.active).toBe(false)
+  expect(lib.all()[0].events.map(e => e.kind)).toEqual(['build', 'stop'])
+  capture.heartbeat -= 6000
+  expect((await (await request('state')).json()).budget).toBeUndefined()
+})
+
+it('exports only closed continuous media with recording-relative event times', async () => {
+  const { request, lib, obs } = await setup()
+  writeFileSync(obs.directory + '/fixture.mp4', 'test bytes')
+  const startTime = Date.now() - 15000
+  const take = lib.attach('fixture.mp4','00',startTime,15000)
+  lib.add({ sessionId:take.id,eventId:'demo',atMs:startTime+2000,kind:'build' },Date.now())
+  const data = { sessionId:take.id, solo:true, micTrack:1 }
+  const result = await (await request('handoff',data)).json()
+  const { readFileSync } = await import('node:fs')
+  const manifest = JSON.parse(readFileSync(result.path,'utf8'))
+  expect(manifest.events[0].atMs).toBe(2000)
+  expect(manifest.mics).toEqual([1])
+  expect(manifest.episode).toBe(0)
+  take.uncertain=true
+  lib.save(take)
+  expect((await request('handoff',data)).ok).toBe(false)
+})

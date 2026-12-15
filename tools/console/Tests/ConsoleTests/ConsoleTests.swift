@@ -86,6 +86,16 @@ final class ConsoleTests: XCTestCase {
     XCTAssertFalse(delivered.contains(.request))
   }
 
+  func testTrainingIgnoresRevealChanges() {
+    let room = Room()
+    let reply = Reply(kind: "status", say: "", bounce: 10, enabled: true, recording: true,
+                      recordingKnown: true, scene: [], room: "reveal")
+    room.apply(Update(command: "status", result: reply))
+    XCTAssertTrue(room.recording == true)
+    XCTAssertFalse(room.enabled)
+    XCTAssertNil(room.game.latest)
+  }
+
   func testUnknownCapture() {
     let room = Room()
     let reply = Reply(

@@ -34,6 +34,7 @@ function Library({
   run: (path: string, data: unknown) => Promise<boolean>
 }) {
   const [point, setPoint] = useState<{ file: string; at: number }>()
+  const [handoff, setHandoff] = useState('')
   const [seconds, setSeconds] = useState(0)
   const segment = take.segments.find((f) => f.id === point?.file)
   return (
@@ -69,6 +70,27 @@ function Library({
           </span>
         </button>
       ))}
+      {take.end && !take.uncertain && take.segments.length === 1 && take.segments[0].linked && (
+        <details>
+          <summary>Prepare for Studio Editor</summary>
+          <form onSubmit={async e => {
+            e.preventDefault()
+            const data = new FormData(e.currentTarget)
+            try {
+              const result = await api('handoff', { sessionId: take.id, solo: data.has('solo'), micTrack: Number(data.get('track')) })
+              setHandoff(result.path)
+            } catch { setHandoff('Check the media file and timeline first.') }
+          }}>
+            <label>Microphone track<select name="track" defaultValue="1">
+              <option value="1">T2 · isolated microphones</option>
+              <option value="0">T1 · mix only</option>
+            </select></label>
+            <label><input type="checkbox" name="solo" defaultChecked={take.episode === '00'}/> Solo</label>
+            <button>Save private manifest</button>
+            {handoff && <label>Paste into Editor · Import session<input readOnly value={handoff} onFocus={e => e.currentTarget.select()}/></label>}
+          </form>
+        </details>
+      )}
       {take.mode === 'import' && (
         <form
           onSubmit={(e) => {
@@ -201,7 +223,7 @@ function Studio() {
           <i /> Studio Zero
         </div>
         <small>CO-OP MODE</small>
-        <a href="http://localhost:4181" target="_blank" rel="noreferrer">
+        <a href="http://127.0.0.1:4181" target="_blank" rel="noreferrer">
           Open editor ↗
         </a>
       </header>
@@ -248,7 +270,11 @@ function Studio() {
                 {state?.linked ? 'Console heartbeat' : 'Console offline'}
               </span>
               <span>Audio · check OBS meters</span>
-              <span>Spend · unavailable</span>
+              <span>{state?.budget
+                ? state.budget.synthetic
+                  ? 'Practice · no charges'
+                  : '$' + (state.budget.reservations * 0.5).toFixed(2) + ' / $5 reserved'
+                : 'Spend · unavailable'}</span>
             </div>
             <div class="controls">
               <button

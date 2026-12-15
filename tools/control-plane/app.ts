@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { bodyLimit } from 'hono/body-limit'
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, statSync, writeFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { checks, episodeId, id, mark, workshop } from './model.ts'
@@ -28,6 +28,7 @@ export function status(c: Capture) {
     active: c.active,
     message: c.message,
     linked: c.linked(),
+    budget: c.linked() ? c.budget : undefined,
     pending: c.stopPending,
     starting: c.starting,
     sessions: c.lib.view(),
@@ -83,7 +84,13 @@ export function createApp(capture: Capture, port: number, offline = false) {
   )
   app.get('/api/state', (c) => c.json(status(capture)))
   app.post('/api/heartbeat', async (c) => {
-    z.strictObject({}).parse(await c.req.json())
+    const info = z.union([
+      z.strictObject({ reservations: z.int().min(0).max(10), synthetic: z.boolean() }),
+      z.strictObject({}),
+    ]).parse(await c.req.json())
+    capture.budget = 'reservations' in info
+      ? { reservations: info.reservations, synthetic: info.synthetic }
+      : undefined
     capture.heartbeat = Date.now()
     return c.json({ sessionId: capture.lib.active()?.id ?? null })
   })
@@ -125,6 +132,20 @@ export function createApp(capture: Capture, port: number, offline = false) {
         d.segmentId,
       ).id,
     })
+  })
+  app.post('/api/handoff', async (c) => {
+    const data = z.strictObject({ sessionId: id, solo: z.boolean(), micTrack: z.int().min(0).max(1) }).parse(await c.req.json())
+    const take = capture.lib.all().find(s => s.id === data.sessionId)
+    if (!take?.end || take.uncertain || take.segments.length !== 1 || !take.segments[0].path)
+      throw Error('Check recording continuity first')
+    const manifest = {
+      sessionId: take.id, episode: Number(take.episode), solo: data.solo,
+      media: capture.lib.file(take.segments[0].path), mix: 0, mics: [data.micTrack],
+      events: take.events.map(e => ({ sessionId: take.id, eventId: e.eventId, kind: e.kind, atMs: e.offset })),
+    }
+    const path = capture.lib.root + '/edit-' + take.id + '-' + crypto.randomUUID() + '.json'
+    writeFileSync(path, JSON.stringify(manifest), { flag: 'wx', mode: 0o600 })
+    return c.json({ path })
   })
   app.get('/api/file/:id', (c) => {
     const s = capture.lib

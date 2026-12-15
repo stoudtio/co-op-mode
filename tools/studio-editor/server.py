@@ -21,7 +21,15 @@ class Handler(BaseHTTPRequestHandler):
         return (
             self.headers.get("Host") == HOST
             and self.headers.get("Origin", ORIGIN) == ORIGIN
-            and self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none")
+            and (
+                self.headers.get("Sec-Fetch-Site", "none") in ("same-origin", "none")
+                or (
+                    self.command == "GET"
+                    and self.path == "/"
+                    and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                    and self.headers.get("Sec-Fetch-Site") == "same-site"
+                )
+            )
         )
 
     def headers_for(self, kind, status, length=None):

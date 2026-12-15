@@ -1,18 +1,20 @@
 # Workshop for macOS
 
-Private companion to the game. Requires macOS 13 or later, Xcode with Swift 5.9 or later, a logged-in desktop for WebKit tests, and a local network that allows Bonjour. Build on each Mac for its architecture. No external Swift packages.
+Private companion to the game. Requires macOS 13 or later, Xcode with Swift 5.9 or later, a logged-in desktop for WebKit tests, and a local network that allows Bonjour. The console package targets both Intel and Apple Silicon. Only the build Mac needs Xcode. No external Swift packages.
 
 ## Build and launch
 
-From the repository root, run the local tests and package the host.
+For the integrated host use the [rehearsal guide](../first-spark/README.md). Build the private game first so the WebKit test has the real assets.
 
 ```sh
+(cd games/iron-foundry && npm ci && npm run build:console)
+(cd tools/workshop && npm ci)
 (cd tools/console && swift test)
 tools/console/build.sh --host-only
-tools/console/.build/Workshop.app/Contents/MacOS/Console --host
+node tools/first-spark/host.mjs practice --synthetic
 ```
 
-Start the Node bridge separately. Give the host process the same nonempty WORKSHOP_BRIDGE_TOKEN through its inherited environment. Keep it off the command line and off the console. The host executable expects --host on every launch. Use the host app only with a running bridge on this Mac.
+The Node launcher starts the host and supplies a private token in memory.
 
 Prepare and validate the private game on the build Mac before packaging the console.
 
@@ -26,7 +28,7 @@ The second build requires games/iron-foundry/dist-console/index.html. It never f
 
 * Start both apps and allow local network discovery. Select **Pair** on both within 90 seconds. Read the six digits on the console directly, enter them on the host and choose **Approve**. A wrong attempt ends the exchange. For a lost confirmation, forget on both and repeat.
 * Restart either app to reconnect automatically. **Forget pair** on either end breaks trust. Clear the other end before pairing again. Only one console is supported.
-* The game opens with ?training&workshop. For an approved private reveal only, quit the console and launch with `open /Applications/WorkshopConsole.app --args --reveal`. This uses ?workshop. Keep the host session matched to the room. The bridge contract has no room ID.
+* The game opens with ?training&workshop. For an approved private reveal only, quit the console and launch with `open /Applications/WorkshopConsole.app --args --reveal`. This uses ?workshop. Keep the host session matched to the room. A room mismatch disables creation and prevents the console from restoring another room’s snapshot.
 * After separate consent and engine selection, launch with --speech to enable local speech and spoken replies. Use the game's hold control for targeting. The game passes the current target on spark-mic down. F8 is an untargeted fallback and can be mapped to a USB button. Enable standard function keys or use Fn. Releasing ends audio input before final transcription. Focus loss, link loss and a 30-second limit cancel input. The app writes no audio files. The console sends recognized instructions to the host. Keep input synthetic until privacy gates pass.
 * **Stop Recording** or F12 on either active app sends stop independently of builds. **Cancel build** only cancels work. Use the host directly when disconnected. Treat unknown or unconfirmed capture as potentially active and check Studio. The apps expose no start or consent command.
 

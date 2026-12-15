@@ -8,6 +8,8 @@ struct Reply: Codable {
   let recording: Bool
   let recordingKnown: Bool
   let scene: Objects
+  var room: String? = nil
+  var revision: String? = nil
   var snapshot: Snapshot { Snapshot(bounce: bounce, scene: scene) }
 }
 

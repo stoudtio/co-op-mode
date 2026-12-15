@@ -9,12 +9,15 @@ case "${1:-}" in
       if find "$game" -type l | grep -q .; then echo "Refusing linked assets" >&2; exit 1; fi ;;
   *) echo "Usage: build.sh [--host-only]" >&2; exit 1 ;;
 esac
-swift build -c release
+args=(-c release)
+if [[ "$name" == WorkshopConsole ]]; then args+=(--arch arm64 --arch x86_64); fi
+swift build "${args[@]}"
+bin="$(swift build "${args[@]}" --show-bin-path)"
 stage=$(mktemp -d .build/stage.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-cp .build/release/Console "$app/Contents/MacOS/"
+cp "$bin/Console" "$app/Contents/MacOS/"
 cp Info.plist "$app/Contents/"
 if [[ "$name" == Workshop ]]; then
   plutil -replace CFBundleIdentifier -string io.stoudt.WorkshopHost "$app/Contents/Info.plist"

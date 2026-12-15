@@ -14,7 +14,7 @@ export CONTROL_PLANE_DATA="$HOME/Movies/co-op-mode"
 npm start
 ```
 
-Open http://127.0.0.1:4180. The editor link expects a separately running http://localhost:4181. Without `OBS_WEBSOCKET_PASSWORD` the desk stays offline and can still import and review. Rebuild after UI edits. Stop OBS before shutting down the host.
+Open http://127.0.0.1:4180. The editor link expects a separately running http://127.0.0.1:4181. Without `OBS_WEBSOCKET_PASSWORD` the desk stays offline and can still import and review. Rebuild after UI edits. Stop OBS before shutting down the host.
 
 ## Private OBS setup for an authorized session
 
@@ -34,7 +34,7 @@ unset OBS_WEBSOCKET_PASSWORD
 
 ## Library and recovery
 
-Import by relative path under the library root, actual local start and measured duration in seconds. Use MP4 or MKV. Studio references the file in place and rejects duplicate canonical paths. Select a highlight to seek after wrap. Playback depends on browser codecs. The log still identifies the file segment and offset if playback is unsupported. The Editor link does not transfer footage.
+Import by relative path under the library root, actual local start and measured duration in seconds. Use MP4 or MKV. Studio references the file in place and rejects duplicate canonical paths. Select a highlight to seek after wrap. Playback depends on browser codecs. The log still identifies the file segment and offset if playback is unsupported. For a continuous, verified take, choose Prepare for Studio Editor, confirm the microphone track and solo setting, then paste the generated private manifest path into the editor. Split and uncertain takes need separate alignment before editing.
 
 `studio.sqlite` stores local session snapshots, IDs, wall-clock boundaries, split paths and sanitized events. Each write is atomic. Back up with Studio closed. OBS can report the **next** file on a split without providing the first path. Attach an unlinked segment manually after wrap. On reconnect Studio checks active output and duration against the saved take. Unknown active output is adopted with estimated start under the last selected start episode (00 after restart). Unconfirmed ends and recovered starts are flagged. Check splits missed while disconnected, actual durations and offsets against footage. Never assume a guessed boundary is frame accurate.
 
@@ -51,4 +51,4 @@ Use server-to-server requests to `http://127.0.0.1:4180`. No token. Loopback Hos
 
 Run `npm run privacy && npm run build && npm test && npm run test:e2e` with local Chrome. CI installs Chromium. Tests use fake OBS events and disposable synthetic bytes. The Git index guard checks names across the repo including forced additions. It cannot detect disguised content, secrets in arbitrary text or prior history.
 
-Still required privately with authorization: import actual pre-Studio footage, verify the Mac’s OBS settings and chapter support, capture approved Episode 0 narration and highlights, force splits and reconnect, check standalone file recovery and playback sync, and reopen the library. Verify paired transport, source and consent workflows, both screens, live audio and spending telemetry, AI suspension, stop during a real build, disconnect and fresh consent, then reconcile build and undo against footage. Audio meters remain in OBS. Spending is unavailable here. No live recording, deployment, release approval or two-Mac acceptance is implied.
+Still required privately with authorization: import actual pre-Studio footage, verify the Mac’s OBS settings and chapter support, capture approved Episode 0 narration and highlights, force splits and reconnect, check standalone file recovery and playback sync, and reopen the library. Verify paired transport, source and consent workflows, both screens, live audio and spending telemetry, AI suspension, stop during a real build, disconnect and fresh consent, then reconcile build and undo against footage. Audio meters remain in OBS. The paired heartbeat reports reservations or synthetic mode. Reservations are ceilings, not invoices. No live recording, deployment, release approval or two-Mac acceptance is implied.
