@@ -26,6 +26,7 @@ describe('turn history', () => {
 
     writeFileSync(tuning(dir), 'export const JUMP = 3;\n');
     expect(await h.commitTurn('make Axel jump higher')).not.toBeNull();
+    expect(execFileSync('git', ['-C', dir, 'log', '-1', '--format=%B'], { encoding: 'utf8' }).trim()).toBe('Workshop change');
     writeFileSync(join(dir, GAME_PATH, 'src/gear.ts'), 'export const GEAR = 1;\n');
     await h.commitTurn('add a gear');
 

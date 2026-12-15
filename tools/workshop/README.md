@@ -1,6 +1,38 @@
+# First Spark Workshop host
+
+Use [createEngine](src/engine.ts) from the supervised host. The original typed CLI below remains separate. On macOS, install dependencies with `npm ci` here and in the session's game directory. Supply a clean, dedicated Git checkout on a `workshop/<name>` branch. Use one engine per session.
+
+```ts
+import { createEngine } from './src/engine.ts';
+
+const engine = await createEngine({ repo, gameDir, synthetic: true });
+engine.resume(); // parent control only
+const target = { id: 'floor', point: { x: 0, y: 0, z: 0 }, version: engine.revision };
+await engine.turn('build a trampoline', target);
+await engine.turn('make it bounce ten times higher');
+await engine.turn('undo');
+engine.close();
+```
+
+- The engine starts paused on every open. Only the host can resume. Pause, cancel and close abort active and queued work. Pause on disconnect. Close is permanent.
+- Each result includes `kind`, `say`, `bounce` and `revision`. Use `engine.bounce` and `engine.revision` to reconnect. Global turns omit the target. Points can identify a floor, platform or block. Send the displayed Git revision as `version` to reject stale targets. Placement and player position stay in the game. Apply bounce through the local change event without refreshing the page.
+- Supported actions are place, boost, reset bounce and remove. Unknown speech stays local. The provider receives only the action code and current bounce plus fixed instructions and schema. It cannot choose a file, run commands or supply spoken text.
+- Each proposed setting is tested against a private copy of the tracked game and cloned dependencies under the macOS sandbox. The host accepts only a complete passing Vitest report and the exact expected setting. Only `src/game/workshop.json` in the game can change. Keep game tests and dependencies installed from a trusted revision.
+- Each accepted commit has a generic subject and a random event ID. Local Git refs under `refs/workshop/` preserve the base, events and preferred redo edges. Say “redo” for the last undone change or “redo other” for the other future. Typed `redo 2`, `redo 3` and so on select additional alternatives. Reopen the same checkout and branch to recover history and spending. Preserve the local Git directory. A fresh clone omits local session metadata.
+
+## Provider gate
+
+Use synthetic mode for rehearsal. It never calls a model. The HTTP adapter for `gpt-6.3-astra` has only been exercised with simulated responses. Before real use, an operator must independently verify access, applicable retention controls, and a worst-case cost of at most $0.50 per bounded request with the dedicated provider account. Confirm a $5 session cap at the provider before enabling. If any condition is uncertain, leave live use disabled. The host requires both an explicit `apiKey` and the operator attestation `WORKSHOP_ASTRA_VERIFIED=access-retention-and-cost`. The flag records a manual decision. It cannot verify account settings or pricing.
+
+Ten exclusive, non-refundable $0.50 reservations enforce the local $5 ceiling per session branch, including failures and cancellations after reservation. Synthetic mode exercises the same counter with no real charges. No-op requests and local commands are free. The counter survives undo and restart under the Git common directory. Never include keys or requests in shell arguments, Git, or recordings.
+
+Run `npm run typecheck && npm test` here. These checks do not establish live provider access, player position retention, or the paired-Mac timing gate.
+
+---
+
 # The Workshop CLI prototype
 
-This is the original typed Claude prototype. Use synthetic requests only. Request text can appear in Git commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
+This is the original typed Claude prototype. Use synthetic requests only. The prototype sends typed text to Claude and now uses generic commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
 
 ## What it does
 
