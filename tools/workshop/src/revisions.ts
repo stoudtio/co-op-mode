@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { checkPath } from './guard.ts';
 import { GAME_PATH } from './history.ts';
+import { scene, type Scene } from './scene.ts';
 import { settings, type Bounce } from './astra.ts';
 import { runTestsSandboxed } from './sandbox.ts';
 
@@ -52,15 +53,21 @@ export function revisions(repo: string, gameDir: string) {
     check(existsSync(join(game, setting)) === Boolean(git(['ls-tree', head, '--', path])));
   }
   clean();
-  const read = (sha: string): Bounce => git(['ls-tree', sha, '--', path])
-    ? settings.parse(JSON.parse(git(['show', sha + ':' + path]))).bounce : 0;
-  let bounce = read(head);
+  const state = settings.extend({ scene: scene.optional() });
+  const read = (sha: string) => git(['ls-tree', sha, '--', path])
+    ? state.parse(JSON.parse(git(['show', sha + ':' + path]))) : state.parse({ bounce: 0 });
+  let current = read(head);
   if (!savedBase) git(['update-ref', baseRef, base, '']);
 
   // Ten non-refundable 50-cent reservations per session, including interrupted
   // requests. Exclusive creation also handles two hosts opening the same branch.
+  const dir = join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']), 'workshop-budget', id);
+  function reservations() {
+    let used = 0;
+    for (let i = 0; i < 10; i++) if (existsSync(join(dir, String(i)))) used++;
+    return used;
+  }
   function reserve() {
-    const dir = join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']), 'workshop-budget', id);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (let i = 0; i < 10; i++) {
       try {
@@ -87,10 +94,10 @@ export function revisions(repo: string, gameDir: string) {
       throw error;
     }
     head = next;
-    bounce = value;
+    current = value;
   }
 
-  async function stage(value: Bounce, signal: AbortSignal) {
+  async function stage(bounce: Bounce, items: Scene, signal: AbortSignal) {
     clean();
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'spark-')));
     try {
@@ -103,7 +110,7 @@ export function revisions(repo: string, gameDir: string) {
       git(['checkout-index', '--prefix=' + dir + sep, '-z', '--stdin'], files, index);
       mkdirSync(join(copy, 'src/game'), { recursive: true });
       check(checkPath(copy, setting, true).allow);
-      const bytes = JSON.stringify({ bounce: value }) + '\n';
+      const bytes = JSON.stringify(state.parse({ bounce, scene: items.length ? items : undefined })) + '\n';
       writeFileSync(file, bytes);
       const modules = join(game, 'node_modules');
       check(lstatSync(modules).isDirectory());
@@ -145,5 +152,7 @@ export function revisions(repo: string, gameDir: string) {
     publish(next, `update ${refs}/preferred/${head} ${next}`);
     return true;
   }
-  return { get head() { return head; }, get bounce() { return bounce; }, clean, reserve, stage, undo, redo, futures };
+  return { get head() { return head; }, get bounce() { return current.bounce; },
+    get scene() { return structuredClone(current.scene ?? []); }, get reservations() { return reservations(); },
+    clean, reserve, stage, undo, redo, futures };
 }

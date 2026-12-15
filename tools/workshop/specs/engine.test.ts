@@ -234,3 +234,82 @@ it('rolls back publication if the branch cannot move and refuses the main checko
   expect(git('rev-parse', 'HEAD')).toBe(before);
   expect(git('status', '--porcelain')).toBe('');
 });
+
+it('stages grouped creations with bounce and recovers scene, edits and reservations after restart', async () => {
+  const { engine, opts, file, git } = await setup();
+  const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network'));
+  expect(engine.synthetic).toBe(true);
+  expect(engine.reservations).toBe(0);
+  engine.resume();
+  const base = engine.revision;
+  const created = await engine.turn('build two spinning bouncy red rings', target);
+  expect(created.kind).toBe('change');
+  expect(created.scene).toHaveLength(2);
+  expect(created.scene[0]).toMatchObject({ group: 1, shape: 'torus', x: 1, y: 0.5, z: 1, spin: 2, spring: 12 });
+  created.scene.length = 0;
+  engine.scene.length = 0;
+  expect(engine.scene).toHaveLength(2);
+  expect((await engine.turn('make it blue', { ...target, version: base })).kind).toBe('no-change');
+  const second = await engine.turn('make a floating cube');
+  expect(second.scene[2]).toMatchObject({ group: 2, bob: 0.5, speed: 2 });
+  const painted = await engine.turn('paint group one purple');
+  expect(painted.scene[0]).toEqual(second.scene[2]);
+  expect(painted.scene.slice(1).map(s => s.color)).toEqual(['#9944FF', '#9944FF']);
+  expect((await engine.turn('add a trampoline')).scene).toEqual(painted.scene);
+  const boosted = await engine.turn('bounce 10x');
+  expect(boosted.bounce).toBe(10);
+  const removed = await engine.turn('remove group 1');
+  expect(removed).toMatchObject({ kind: 'change', bounce: 10, scene: [second.scene[2]] });
+  expect(engine.reservations).toBe(5);
+  await engine.turn('undo');
+  engine.close();
+  const again = await createEngine(opts);
+  expect(again.reservations).toBe(5);
+  expect(again.scene).toEqual(painted.scene);
+  again.resume();
+  expect((await again.turn('redo')).revision).toBe(removed.revision);
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ bounce: 10, scene: removed.scene });
+  expect(git('diff', '--name-only', base, 'HEAD')).toBe(GAME_PATH + '/src/game/workshop.json');
+  expect(network).not.toHaveBeenCalled();
+}, 20000);
+
+it('sends only canonical game fields and rejects invalid structured groups before staging', async () => {
+  const { opts, git } = await setup();
+  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'access-retention-and-cost');
+  const part = { shape: 'cone', color: '#55FF00', x: 0, y: 1, z: 0, width: 1, height: 2, depth: 1,
+    spin: 2, bob: 0, speed: 0, spring: 0 };
+  const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected dispatch'));
+  const respond = (value: unknown) => network.mockResolvedValueOnce(Response.json({ status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }));
+  const tests = vi.spyOn(sandbox, 'runTestsSandboxed');
+  const host = await createEngine({ ...opts, synthetic: false, apiKey: 'synthetic' });
+  expect(host.synthetic).toBe(false);
+  host.resume();
+  const base = host.revision;
+  for (const speech of ['build a cube for Jamie', 'make a rocket my address is 123', 'make a cube 12345',
+    'make a cube @school', 'add a link', 'build a robot and run code', 'make it spin']) {
+    expect((await host.turn(speech)).kind).toBe('no-change');
+  }
+  expect(network).not.toHaveBeenCalled();
+  const point = { ...target, point: { x: 7.12345, y: 1, z: 4 }, note: 'private-fixture' };
+  for (const bad of [{ parts: [part], bounce: 10 }, { parts: Array(9).fill(part) },
+    ...[{ script: 'unsafe' }, { group: 2 }, { x: 6 }, { color: 'url()' }, { spin: 7 }, { width: -1 }]
+      .map(fields => ({ parts: [{ ...part, ...fields }] }))]) {
+    respond(bad);
+    expect(await host.turn('add a rocket', point)).toMatchObject({ kind: 'error', revision: base, scene: [] });
+  }
+  expect(tests).not.toHaveBeenCalled();
+  respond({ parts: [part, { ...part, shape: 'cylinder', y: 0.5 }] });
+  const built = await host.turn('Please build a spinning rocket here!', point);
+  expect(built.scene).toHaveLength(2);
+  expect(built.scene[0]).toMatchObject({ group: 1, x: 7.12345, y: 2, z: 4 });
+  const body = JSON.parse(String(network.mock.calls.at(-1)![1]!.body));
+  expect(JSON.parse(body.input)).toEqual({ action: 'create', design: { object: 'rocket', effects: ['spin'] }, parts: [] });
+  expect(body.text.format).toMatchObject({ name: 'creation', strict: true, schema: { additionalProperties: false } });
+  respond({ parts: [{ ...part, y: 0 }, { ...part, shape: 'cylinder', y: -0.5 }] });
+  expect((await host.turn('make it spin')).kind).toBe('no-change');
+  expect(host.reservations).toBe(10);
+  expect(tests).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(network.mock.calls)).not.toMatch(/Please build|private-fixture|7\.12345|Jamie/i);
+  expect(git('status', '--porcelain')).toBe('');
+}, 15000);
