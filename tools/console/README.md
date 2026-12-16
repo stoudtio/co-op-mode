@@ -34,7 +34,7 @@ The second build requires games/iron-foundry/dist-console/index.html. It never f
 
 ## Offline and transport behavior
 
-WKWebView serves signed local assets via a restricted workshop scheme with a nonpersistent website data store. The console caches the last bridge scene and bounce separately for training and reveal under ~/Library/Application Support/WorkshopCache. Only these game fields persist. Asset updates require a new bundle. No host, provider, Git or web server is needed for offline Play.
+WKWebView serves signed local assets via a restricted workshop scheme with a nonpersistent website data store. The console caches the last bridge scene, trampoline position and bounce separately for training and reveal under ~/Library/Application Support/WorkshopCache. Only these game fields persist. Asset updates require a new bundle. No host, provider, Git or web server is needed for offline Play.
 
 Network.framework discovers _spark-room._tcp. A fresh X25519 exchange uses a host public-key commitment, HKDF-SHA256 and a six-digit comparison derived from both keys. The code never traverses the link. Each direction uses a separate ChaChaPoly key with ordered counters. Reconnect incorporates the paired secret from ~/Library/Application Support/WorkshopPair (private directory, mode 0600 files). This is an application protocol and has not had an independent security review. Use a trusted network and protected local accounts.
 

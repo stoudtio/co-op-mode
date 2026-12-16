@@ -24,11 +24,18 @@ enum Field: Codable, Equatable {
 
 typealias Objects = [[String: Field]]
 
+struct Pad: Codable, Equatable {
+  let x, y, z: Double
+}
+
 struct Snapshot: Codable, Equatable {
   let bounce: Double
   let scene: Objects
+  var pad: Pad? = nil
   var detail: [String: Any] {
-    [
+    let point = pad ?? Pad(x: 0, y: 0, z: -1.5)
+    return [
+      "pad": ["x": point.x, "y": point.y, "z": point.z],
       "bounce": bounce,
       "scene": scene.map { object in
         object.mapValues { value -> Any in

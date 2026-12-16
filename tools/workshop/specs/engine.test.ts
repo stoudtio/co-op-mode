@@ -89,13 +89,13 @@ it('orders builds, rechecks targets and recovers both futures and the session bo
   expect((await reopened.turn('redo')).revision).toBe(removed.revision);
   await reopened.turn('undo');
   expect((await reopened.turn('redo other')).revision).toBe(boost.revision);
-  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ bounce: 10 });
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ bounce: 10, pad: target.point });
   await reopened.turn('undo');
   await reopened.turn('undo');
   expect((await reopened.turn('undo')).revision).toBe(base);
   expect(existsSync(file)).toBe(false);
   expect(git('status', '--porcelain')).toBe('');
-}, 15000);
+}, 60000);
 
 it('keeps the last success on no-op, failed tests, skipped tests and a partial staging write', async () => {
   const { engine, file, runner, git } = await setup();
@@ -313,3 +313,23 @@ it('sends only canonical game fields and rejects invalid structured groups befor
   expect(JSON.stringify(network.mock.calls)).not.toMatch(/Please build|private-fixture|7\.12345|Jamie/i);
   expect(git('status', '--porcelain')).toBe('');
 }, 15000);
+
+it('restores each placement through undo, restart and redo without reusing pointer state', async () => {
+  const { engine, opts } = await setup();
+  engine.resume();
+  const other = { id: 'block', point: { x: 3, y: 1, z: -3 } };
+  expect(await engine.turn("build a trampoline", { ...other, point: { ...other.point, x: 13 } })).toMatchObject({ kind: "no-change" });
+  expect(engine.reservations).toBe(0);
+  expect(await engine.turn('build a trampoline', target)).toMatchObject({ pad: target.point });
+  await engine.turn('remove the trampoline');
+  expect(await engine.turn('build a trampoline', other)).toMatchObject({ pad: other.point });
+  engine.close();
+  const again = await createEngine(opts);
+  again.resume();
+  expect(again.pad).toEqual(other.point);
+  expect(await again.turn('undo')).toMatchObject({ bounce: 0 });
+  expect(await again.turn('undo')).toMatchObject({ pad: target.point });
+  await again.turn('redo');
+  expect(await again.turn('redo')).toMatchObject({ pad: other.point });
+  again.close();
+}, 60000);

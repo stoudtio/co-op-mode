@@ -148,13 +148,15 @@ export function workshop(ui: HTMLElement, state: GameState, view: View, signal: 
   window.addEventListener(
     'spark-change',
     (e) => {
-      const { bounce = state.bounce, scene } = (e as CustomEvent).detail ?? {};
+      const { bounce = state.bounce, scene, pad } = (e as CustomEvent).detail ?? {};
       if (![0, 1, 10].includes(bounce)) return;
+      if (pad !== undefined && (!pad || ![pad.x, pad.y, pad.z].every(n => Number.isFinite(n) && Math.abs(n) <= 12))) return;
       if (scene !== undefined) {
         if (!validScene(scene)) return;
         state.scene = structuredClone(scene);
       }
-      if (!state.bounce && bounce && pending && !pending.id.startsWith('group-'))
+      if (pad) state.pad = { x: pad.x, y: pad.y, z: pad.z };
+      else if (!state.bounce && bounce && pending && !pending.id.startsWith('group-'))
         state.pad = { ...pending.point };
       state.bounce = bounce;
       pending = null;

@@ -28,7 +28,7 @@ try {
   };
   assert.equal((await send('status')).enabled,false);
   assert.ok(bridge.resume());
-  const target={id:'floor',point:{x:0,y:0,z:0},version:engine.revision};
+  const target={id:'floor',point:{x:2,y:0,z:1},version:engine.revision};
   const steps=[
     ['Build a trampoline here',target,'change',1],
     ['Make it bounce ten times higher',undefined,'change',10],
@@ -40,6 +40,7 @@ try {
     const res=await send('request',text,where);
     assert.equal(res.kind,kind,res.say);
     assert.equal(res.bounce,bounce);
+    assert.deepEqual(res.pad,target.point);
     console.log('Synthetic',res.kind,'bounce',res.bounce);
   }
   const first = await send('request','Build a red cube',{...target,version:engine.revision});
@@ -55,6 +56,7 @@ try {
   await bridge.close(); bridge=null;
   const reopened=await createEngine({...session,synthetic:true});
   assert.equal(reopened.bounce,10);
+  assert.deepEqual(reopened.pad,target.point);
   assert.deepEqual(reopened.scene,edited.scene);
   assert.equal((await reopened.turn('undo')).kind,'paused');
   reopened.close();

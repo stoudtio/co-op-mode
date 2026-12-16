@@ -8,9 +8,10 @@ struct Reply: Codable {
   let recording: Bool
   let recordingKnown: Bool
   let scene: Objects
+  var pad: Pad? = nil
   var room: String? = nil
   var revision: String? = nil
-  var snapshot: Snapshot { Snapshot(bounce: bounce, scene: scene) }
+  var snapshot: Snapshot { Snapshot(bounce: bounce, scene: scene, pad: pad) }
 }
 
 enum Command: String { case request, cancel, disconnect, stop, status }

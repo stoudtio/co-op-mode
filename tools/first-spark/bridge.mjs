@@ -42,7 +42,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
   async function status(kind='status',say='') {
     let state;
     try { state = await studio.recording(); } catch { state = null; }
-    return {kind,say,room,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
+    return {kind,say,room,pad:engine.pad,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
   }
   async function dispatch(message) {
     if (!message || !commands.has(message.kind)) throw Error('Unknown command');

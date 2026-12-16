@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -53,7 +54,10 @@ export function revisions(repo: string, gameDir: string) {
     check(existsSync(join(game, setting)) === Boolean(git(['ls-tree', head, '--', path])));
   }
   clean();
-  const state = settings.extend({ scene: scene.optional() });
+  const axis = z.number().min(-12).max(12);
+  const position = z.strictObject({ x: axis, y: axis, z: axis });
+  const state = settings.extend({ scene: scene.optional(), pad: position.optional() });
+  const pad = () => ({ ...(current.pad ?? { x: 0, y: 0, z: -1.5 }) });
   const read = (sha: string) => git(['ls-tree', sha, '--', path])
     ? state.parse(JSON.parse(git(['show', sha + ':' + path]))) : state.parse({ bounce: 0 });
   let current = read(head);
@@ -97,7 +101,7 @@ export function revisions(repo: string, gameDir: string) {
     current = value;
   }
 
-  async function stage(bounce: Bounce, items: Scene, signal: AbortSignal) {
+  async function stage(bounce: Bounce, items: Scene, signal: AbortSignal, placement = current.pad) {
     clean();
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'spark-')));
     try {
@@ -110,7 +114,7 @@ export function revisions(repo: string, gameDir: string) {
       git(['checkout-index', '--prefix=' + dir + sep, '-z', '--stdin'], files, index);
       mkdirSync(join(copy, 'src/game'), { recursive: true });
       check(checkPath(copy, setting, true).allow);
-      const bytes = JSON.stringify(state.parse({ bounce, scene: items.length ? items : undefined })) + '\n';
+      const bytes = JSON.stringify(state.parse({ bounce, pad: bounce ? placement : undefined, scene: items.length ? items : undefined })) + '\n';
       writeFileSync(file, bytes);
       const modules = join(game, 'node_modules');
       check(lstatSync(modules).isDirectory());
@@ -153,6 +157,6 @@ export function revisions(repo: string, gameDir: string) {
     return true;
   }
   return { get head() { return head; }, get bounce() { return current.bounce; },
-    get scene() { return structuredClone(current.scene ?? []); }, get reservations() { return reservations(); },
+    get pad() { return pad(); }, get scene() { return structuredClone(current.scene ?? []); }, get reservations() { return reservations(); },
     clean, reserve, stage, undo, redo, futures };
 }

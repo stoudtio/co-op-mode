@@ -6,7 +6,7 @@ import { revisions } from './revisions.ts';
 
 // A point belongs to the local game. Capture its revision at enqueue time,
 // then discard coordinates and any extra fields before contacting the provider.
-const coordinate = z.number().finite();
+const coordinate = z.number().min(-12).max(12);
 const surface = z.object({
   id: z.string().regex(/^(floor|platform|block|group-[1-8])$/),
   point: z.object({ x: coordinate, y: coordinate, z: coordinate }),
@@ -21,7 +21,7 @@ export async function createEngine(options: { repo: string; gameDir: string } & 
   let closed = false;
   let generation = new AbortController();
   let queue = Promise.resolve();
-  const answer = (kind: string, say: string) => ({ kind, say, scene: history.scene, bounce: history.bounce, revision: history.head });
+  const answer = (kind: string, say: string) => ({ kind, say, scene: history.scene, pad: history.pad, bounce: history.bounce, revision: history.head });
 
   function cancel() {
     generation.abort();
@@ -88,7 +88,9 @@ export async function createEngine(options: { repo: string; gameDir: string } & 
       const edit = settings.parse(await propose(action, current, signal));
       signal.throwIfAborted();
       if (edit.bounce !== expected) return answer('no-change', 'Let’s try that again.');
-      await history.stage(edit.bounce, items, signal);
+      const placement = action === 'place' && !parsed?.data?.id.startsWith('group-')
+        ? parsed?.data?.point : undefined;
+      await history.stage(edit.bounce, items, signal, placement);
       return answer('change', expected === 10 ? 'Ten times the bounce!' : expected ? 'Trampoline ready!' : 'Trampoline removed!');
     }).catch(() => signal.aborted ? answer('cancelled', 'Stopped.') : answer('error', 'I couldn’t make that change.'));
     queue = run.then(() => undefined);
@@ -96,5 +98,5 @@ export async function createEngine(options: { repo: string; gameDir: string } & 
   }
   return { turn, pause, resume, cancel, close, get synthetic() { return synthetic; },
     get reservations() { return history.reservations; }, get scene() { return history.scene; },
-    get bounce() { return history.bounce; }, get revision() { return history.head; } };
+    get pad() { return history.pad; }, get bounce() { return history.bounce; }, get revision() { return history.head; } };
 }

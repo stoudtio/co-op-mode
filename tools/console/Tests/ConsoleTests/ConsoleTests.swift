@@ -114,9 +114,11 @@ final class ConsoleTests: XCTestCase {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = Cache(reveal: false, directory: root)
-    let snapshot = Snapshot(bounce: 3.5, scene: [["type": .string("box"), "x": .number(2)]])
+    let point = Pad(x: 3, y: 1, z: -3)
+    let snapshot = Snapshot(bounce: 1, scene: [["type": .string("box"), "x": .number(2)]], pad: point)
     try cache.store(snapshot)
     XCTAssertEqual(Cache(reveal: false, directory: root).read(), snapshot)
+    XCTAssertEqual(cache.read()?.detail["pad"] as? [String: Double], ["x": 3, "y": 1, "z": -3])
     XCTAssertNil(Cache(reveal: true, directory: root).read())
     XCTAssertThrowsError(
       try cache.store(Snapshot(bounce: 0, scene: Array(repeating: [:], count: 25))))
