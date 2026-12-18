@@ -11,6 +11,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
   let enabled = false, epoch = 0, active = false, queued = 0;
   let queue = Promise.resolve();
   let stopping = null;
+  let buildStarted = null, lastBuild;
   const started = now();
   const expected = Buffer.from('Bearer '+token);
   engine.pause();
@@ -18,9 +19,15 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
   function event(kind) {
     return {sessionId,eventId:randomUUID(),kind,atMs:Math.max(0,now()-started)};
   }
+  function finishBuild(kind) {
+    if (buildStarted === null) return;
+    lastBuild = {kind,elapsedMs:Math.max(0,now()-buildStarted)};
+    buildStarted = null;
+  }
   function pause() {
     enabled = false;
     epoch++;
+    finishBuild('cancelled');
     engine.pause();
     engine.cancel();
   }
@@ -42,13 +49,17 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
   async function status(kind='status',say='') {
     let state;
     try { state = await studio.recording(); } catch { state = null; }
-    return {kind,say,room,reservations:engine.reservations,pad:engine.pad,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
+    const build = buildStarted === null ? lastBuild :
+      {kind:'building',elapsedMs:Math.max(0,now()-buildStarted)};
+    return {kind,say,room,...(build ? {build:{...build}} : {}),reservations:engine.reservations,pad:engine.pad,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
   }
   async function dispatch(message) {
     if (!message || !commands.has(message.kind)) throw Error('Unknown command');
     const {kind,text,target} = message;
     if (kind==='stop' || kind==='disconnect') {
-      const confirmed=await stop();
+      const confirmation=stop();
+      if (kind==='disconnect') lastBuild=undefined;
+      const confirmed=await confirmation;
       return status(confirmed?'stopped':'unconfirmed',confirmed?'Recording is off.':'Check recording on the host.');
     }
     if (kind==='status') {
@@ -58,6 +69,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
     }
     if (kind==='cancel') {
       epoch++;
+      finishBuild('cancelled');
       engine.cancel();
       return status('cancelled','Cancelled.');
     }
@@ -78,6 +90,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
       if (!enabled || epoch!==generation) return status('cancelled');
       if (target && version!==engine.revision) return status('no-change','Please point again.');
       active=true;
+      buildStarted=now();
       let result;
       try {
         result=await engine.turn(text.trim(),target ? {...target,version:target.version??version} : undefined);
@@ -85,7 +98,8 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
         result={kind:'error',say:'That change did not work.'};
       } finally {active=false}
       if (generation!==epoch) return status('cancelled');
-      const outcome=outcomes.has(result.kind)?result.kind:'error';
+      const outcome=outcomes.has(result?.kind)?result.kind:'error';
+      finishBuild(outcome);
       const tag={change:'build',undo:'undo',redo:'redo',error:'failed'}[outcome];
       if (tag) {
         // A slow editor must never block pause or stop. No request, target,

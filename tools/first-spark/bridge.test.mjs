@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {randomBytes} from 'node:crypto';
 import {makeBridge} from './bridge.mjs';
 
-function setup(t) {
+function setup(t,now) {
   const events=[],turns=[];
   const token=randomBytes(32).toString('hex');
   const engine={bounce:0,revision:'one',pause(){},cancel(){},resume(){},close(){},
@@ -15,7 +15,7 @@ function setup(t) {
       return {kind:'change',say:'Ready!'};
     }};
   const studio={live:false,async recording(){return this.live},async post(e){events.push(e);if(e.kind==='stop')this.live=false}};
-  const bridge=makeBridge({token,engine,studio});
+  const bridge=makeBridge({token,engine,studio,now});
   t.after(()=>bridge.close());
   return {events,turns,bridge,studio,engine,token};
 }
@@ -89,4 +89,62 @@ test('voice pause takes priority over queued builds and only host can re-enable'
   wait.resolve({kind:'change',say:'changed'});
   assert.equal((await a).kind,'cancelled');
   assert.equal((await bridge.dispatch({kind:'request',text:'resume'})).enabled,false);
+});
+
+test('build timing follows the engine turn and freezes alongside reservations',async t=>{
+  let clock=0;
+  const {bridge,engine,studio}=setup(t,()=>clock);
+  const status=()=>bridge.dispatch({kind:'status'});
+  assert.equal('build' in await status(),false);
+  const release=Promise.withResolvers();
+  engine.turn=()=>release.promise;
+  studio.post=async()=>{clock+=100};
+  bridge.resume();
+  const pending=bridge.dispatch({kind:'request',text:'fixture'});
+  await Promise.resolve();
+  engine.reservations=2;
+  clock=12;
+  const running=await status();
+  assert.deepEqual(running.build,{kind:'building',elapsedMs:12});
+  assert.equal(running.reservations,2);
+  clock=30;
+  release.resolve({kind:'change',say:'fixture response'});
+  const reply=await pending;
+  assert.equal(reply.reservations,2);
+  assert.deepEqual(reply.build,{kind:'change',elapsedMs:30});
+  assert.deepEqual((await status()).build,reply.build);
+  await bridge.dispatch({kind:'disconnect'});
+  assert.equal('build' in await status(),false);
+});
+
+for (const command of ['cancel','disconnect']) {
+  test(command+' prevents late engine completion from replacing diagnostics',async t=>{
+    let clock=0;
+    const {bridge,engine}=setup(t,()=>clock);
+    const release=Promise.withResolvers();
+    engine.turn=()=>release.promise;
+    bridge.resume();
+    const pending=bridge.dispatch({kind:'request',text:'fixture'});
+    await Promise.resolve();
+    clock=20;
+    const expected=command==='cancel'?{kind:'cancelled',elapsedMs:20}:undefined;
+    assert.deepEqual((await bridge.dispatch({kind:command})).build,expected);
+    clock=90;
+    release.resolve({kind:'change',say:'late'});
+    const reply=await pending;
+    assert.equal(reply.kind,'cancelled');
+    assert.deepEqual(reply.build,expected);
+    assert.deepEqual((await bridge.dispatch({kind:'status'})).build,expected);
+  });
+}
+
+test('unexpected results and exceptions expose only safe error diagnostics',async t=>{
+  const {bridge,engine}=setup(t,()=>10);
+  bridge.resume();
+  for (const turn of [()=>({kind:'fixture text'}),()=>{throw Error('fixture text')}]) {
+    engine.turn=turn;
+    const reply=await bridge.dispatch({kind:'request',text:'fixture text'});
+    assert.deepEqual(reply.build,{kind:'error',elapsedMs:0});
+    assert.doesNotMatch(JSON.stringify(reply),/fixture text/);
+  }
 });
