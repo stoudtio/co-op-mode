@@ -1,0 +1,29 @@
+name: Workshop console
+on:
+  pull_request:
+    paths: ['tools/console/**', 'games/iron-foundry/**', '.github/workflows/console.yml']
+  push:
+    branches: [main]
+    paths: ['tools/console/**', 'games/iron-foundry/**', '.github/workflows/console.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: games/iron-foundry/package-lock.json
+      - run: npm ci && npm run build:console
+        working-directory: games/iron-foundry
+      - run: swift test
+        working-directory: tools/console
+      - run: tools/console/build.sh --host-only
+      - run: tools/console/build.sh

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Studio • Co-op Mode</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>◩　Studio <small>/ EDITOR</small></strong
+      ><select id="episode" aria-label="Episode">
+        <option value="0">Episode 0</option>
+        <option value="1">Episode 1</option>
+      </select>
+      <span id="status">Connecting…</span
+      ><a href="/?review" target="_blank" id="pair">Premiere Night ↗</a>
+    </header>
+    <div id="error" role="alert"></div>
+    <main id="welcome">
+      <small>01　 /　 PRIVATE LIBRARY</small>
+      <h1>Bring in a session</h1>
+      <p>
+        Choose a Studio session manifest on this Mac. The editor copies the
+        recording into your local library and keeps the original intact.
+      </p>
+      <label
+        >Session JSON path
+        <input id="path" placeholder="/Volumes/Private/session.json"
+      /></label>
+      <button class="primary" id="import">Import session</button>
+    </main>
+    <main id="desk" hidden>
+      <aside>
+        <div class="line">
+          <small id="label"></small><small id="codec"></small>
+        </div>
+        <video id="player" controls playsinline></video>
+        <div class="line" id="transport">
+          <button data-op="preview">Preview cut</button
+          ><button class="primary" data-op="render">Render package</button>
+        </div>
+        <p id="playing"></p>
+        <div id="files"></div>
+        <div id="review"></div>
+      </aside>
+      <article>
+        <nav>
+          <button data-tab="edit">Cut</button
+          ><button data-tab="publish">Package</button
+          ><button data-tab="night">Premiere Night</button>
+        </nav>
+        <section id="edit"></section>
+        <section id="publish" hidden></section>
+        <section id="night" hidden></section>
+      </article>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

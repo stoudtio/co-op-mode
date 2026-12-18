@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'tools/workshop/**'
+      - 'tools/first-spark/**'
       - '.github/workflows/workshop.yml'
   push:
     branches: [main]
     paths:
       - 'tools/workshop/**'
+      - 'tools/first-spark/**'
       - '.github/workflows/workshop.yml'
   workflow_dispatch:
 
@@ -34,3 +36,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: node --test ../first-spark/*.test.mjs
+      - run: node ../first-spark/rehearse.mjs

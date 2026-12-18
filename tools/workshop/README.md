@@ -1,6 +1,48 @@
+# First Spark Workshop host
+
+Use [createEngine](src/engine.ts) from the supervised host. The original typed CLI below remains separate. On macOS, install dependencies with `npm ci` here and in the session's game directory. Supply a clean, dedicated Git checkout on a `workshop/<name>` branch. Use one engine per session.
+
+```ts
+import { createEngine } from './src/engine.ts';
+
+const engine = await createEngine({ repo, gameDir, synthetic: true });
+engine.resume(); // parent control only
+const target = { id: 'floor', point: { x: 0, y: 0, z: 0 }, version: engine.revision };
+await engine.turn('build a trampoline', target);
+await engine.turn('make it bounce ten times higher');
+await engine.turn('undo');
+engine.close();
+```
+
+- The engine starts paused on every open. Only the host can resume. Pause, cancel and close abort active and queued work. Pause on disconnect. Close is permanent.
+- Each result includes `kind`, `say`, `bounce`, `pad`, `scene` and `revision`. Use `engine.bounce`, `engine.pad`, `engine.scene` and `engine.revision` to reconnect. Studio can read `engine.synthetic` and the persistent `engine.reservations` count (0–10). Global turns omit the target. Points can identify a floor, platform or block. Send the displayed Git revision as `version` to reject stale targets. Placement and player position stay in the game. Apply bounce through the local change event without refreshing the page.
+- Trampoline actions are place, boost, reset bounce and remove. Unknown speech stays local. The provider receives a trampoline action and current bounce or a structured creation request, plus fixed instructions and schema. It cannot choose a file, run commands or supply spoken text.
+- Each proposed setting is tested against a private copy of the tracked game and cloned dependencies under the macOS sandbox. The host accepts only a complete passing Vitest report and the exact expected setting. Only `src/game/workshop.json` in the game can change. Keep game tests and dependencies installed from a trusted revision.
+- Each accepted commit has a generic subject and a random event ID. Local Git refs under `refs/workshop/` preserve the base, events and preferred redo edges. Say “redo” for the last undone change or “redo other” for the other future. Typed `redo 2`, `redo 3` and so on select additional alternatives. Reopen the same checkout and branch to recover history and spending. Preserve the local Git directory. A fresh clone omits local session metadata.
+
+## Building groups
+
+Try “build two spinning red rings”, “add a floating rocket here”, “make it bigger”, “paint group one purple”, “move group two up” and “remove group one”. Each creation gets a local group number. “It” selects the last created or changed group. Removal is local. The [vocabulary and schema](src/scene.ts) define supported objects, colors, sizes, directions and effects. Unrecognized words reject the whole creation request. Only canonical design fields and the selected group’s relative geometry go to Astra. Pointing coordinates stay local. Without a point, creation starts at the origin.
+
+The game file keeps `bounce`, an optional trampoline position `pad` and an optional `scene` array, empty by default. Up to eight groups share 24 solids with at most eight solids each. Each solid has a center in world space, full dimensions, uppercase hex color, Y spin in radians per second, vertical sine amplitude (`bob`) and angular speed, and upward launch velocity (`spring`). Zero disables an effect. The host checks bounds again after local placement. Synthetic mode uses primitive stand-ins for composite objects. It exercises the same staging path.
+
+## Provider gate
+
+Use synthetic mode for rehearsal. Live mode requires a supervising operator and a dedicated host project. The host parses commands locally and checks the final payload against a strict schema before serialization. It allows trampoline actions and bounce state, predefined design options, and up to eight relative shapes for an edit. Unknown fields, raw text, group identifiers and nonzero edit origins are rejected. The adapter sends no audio, transcript, user ID or pointer target. No fallback model is configured.
+
+This limits the data sent. It cannot promise anonymity. The provider receives account, network and timing metadata. Even with `store: false`, standard abuse monitoring may retain content for up to 30 days, with exceptions. Review [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) and [under-18 guidance](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance). If a session could disclose personal data, stay in practice. Any future feature that processes personal data requires a separate privacy review and verified Zero Data Retention before use. Keep the current schema closed even on a project with ZDR.
+
+The [Live Workshop launcher](../first-spark/README.md) requires confirmation of supervision and standard rates up to $8 input and $40 output per million tokens. It checks model access separately. The request is limited to 16 KiB including the schema. Estimating one token per byte plus 8,192 tokens for service overhead and up to 2,048 output tokens gives $0.279 per call at those rates. This is a conservative estimate. Project budget alerts do not enforce a spending cap. If any condition is uncertain, leave live use disabled. The host requires both an explicit `apiKey` and the operator attestation `WORKSHOP_ASTRA_VERIFIED=supervised-game-only-and-cost`. The flag records a manual decision. It cannot verify account settings or pricing.
+
+Ten exclusive, non-refundable $0.50 reservations limit the host to a local $5 reservation budget per session branch, including failures and cancellations after reservation. Synthetic mode exercises the same counter with no real charges. Local commands and requests rejected before dispatch are free. A proposal that returns unchanged geometry still uses a reservation. The counter survives undo and restart under the Git common directory. Never include keys or requests in shell arguments, Git, or recordings.
+
+Run `npm run typecheck && npm test` here. These checks do not establish live provider access, player position retention, or the paired-Mac timing gate.
+
+---
+
 # The Workshop CLI prototype
 
-This is the original typed Claude prototype. Use synthetic requests only. Request text can appear in Git commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
+This is the original typed Claude prototype. Use synthetic requests only. The prototype sends typed text to Claude and now uses generic commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
 
 ## What it does
 

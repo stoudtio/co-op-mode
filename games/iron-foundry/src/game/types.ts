@@ -1,3 +1,4 @@
+import type { Solid } from './solids';
 // Plain data only. Nothing in src/game may import three or touch the DOM
 // (specs/purity.test.ts enforces it), so the AI edits small, testable pieces
 // and a later Migration keeps all of this.
@@ -33,6 +34,18 @@ export type GameState = {
   tick: number;
   time: number;
   levelName: string;
+  position: Vec3;
+  velocity: Vec3;
+  facing: number;
+  grounded: boolean;
+  grace: number;
+  buffer: number;
+  jumping: boolean;
+  discovered: boolean;
+  companion: string;
+  bounce: 0 | 1 | 10;
+  pad: Vec3;
+  scene: Solid[];
 };
 
 export type GameEvent = { type: 'tick'; tick: number };

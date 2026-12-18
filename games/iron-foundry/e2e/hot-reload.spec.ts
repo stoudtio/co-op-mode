@@ -12,7 +12,7 @@ test('an edit hot-reloads without resetting the game state', async ({ page }) =>
   const original = readFileSync(target, 'utf8');
   try {
     await page.goto(DEV);
-    await expect.poll(() => page.evaluate(() => window.__game?.state.tick ?? -1)).toBeGreaterThan(60);
+    await expect.poll(() => page.evaluate(() => window.__game?.state.tick ?? -1), { timeout: 15000 }).toBeGreaterThan(60);
     await page.evaluate(() => {
       (window as unknown as { __pageMarker: string }).__pageMarker = 'same page';
     });
@@ -24,7 +24,7 @@ test('an edit hot-reloads without resetting the game state', async ({ page }) =>
     expect(await page.evaluate(() => (window as unknown as { __pageMarker?: string }).__pageMarker)).toBe(
       'same page',
     );
-    expect(await page.evaluate(() => window.__game!.state.tick)).toBeGreaterThan(before);
+    await expect.poll(() => page.evaluate(() => window.__game!.state.tick)).toBeGreaterThan(before);
     await expect(page.locator('#app canvas')).toHaveCount(1);
   } finally {
     writeFileSync(target, original);

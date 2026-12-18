@@ -1,0 +1,26 @@
+{
+  "name": "studio-zero",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "start": "node --experimental-strip-types server.ts",
+    "privacy": "node --experimental-strip-types privacy.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "hono": "5.0.3",
+    "obs-websocket-js": "5.0.8",
+    "preact": "11.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

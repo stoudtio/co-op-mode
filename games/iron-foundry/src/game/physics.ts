@@ -17,6 +17,7 @@ export function initPhysics(): Promise<void> {
 export type Physics = {
   rapier: typeof RAPIER;
   world: RAPIER.World;
+  level: Level;
 };
 
 export function createPhysics(level: Level): Physics {
@@ -30,7 +31,7 @@ export function createPhysics(level: Level): Physics {
       body,
     );
   }
-  return { rapier: RAPIER, world };
+  return { rapier: RAPIER, world, level };
 }
 
 export function disposePhysics(physics: Physics): void {

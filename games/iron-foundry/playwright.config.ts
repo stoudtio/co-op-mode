@@ -17,6 +17,11 @@ export default defineConfig({
   },
   webServer: [
     {
+      command: 'npm run build:console && npx vite preview dist-console --outDir . --port 4174 --strictPort',
+      url: 'http://localhost:4174',
+      timeout: 120_000,
+    },
+    {
       command: 'npm run build && npm run preview',
       url: 'http://localhost:4173',
       reuseExistingServer: !process.env.CI,

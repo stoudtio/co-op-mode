@@ -1,16 +1,24 @@
 import type { Level } from './types';
 
-// The foundry as data. The renderer builds meshes from it and physics builds
-// colliders from it, so one edit here changes both.
 export const level: Level = {
-  name: 'The Foundry',
-  spawn: { x: 0, y: 1, z: 0 },
+  name: 'Iron Foundry',
+  spawn: { x: 0, y: 0, z: 0 },
   boxes: [
+    { id: 'floor', kind: 'floor', center: { x: 0, y: -0.5, z: 1.5 }, halfExtents: { x: 5, y: 0.5, z: 4.5 } },
     {
-      id: 'floor',
-      kind: 'floor',
-      center: { x: 0, y: -0.5, z: 0 },
-      halfExtents: { x: 20, y: 0.5, z: 20 },
+      id: 'platform',
+      kind: 'solid',
+      center: { x: 0, y: 0, z: -6.2 },
+      halfExtents: { x: 2.5, y: 0.65, z: 2 },
     },
+  ],
+};
+
+export const training: Level = {
+  name: 'Practice room',
+  spawn: { x: 0, y: 0, z: 2 },
+  boxes: [
+    { id: 'floor', kind: 'floor', center: { x: 0, y: -0.5, z: 0 }, halfExtents: { x: 7, y: 0.5, z: 7 } },
+    { id: 'block', kind: 'solid', center: { x: 3, y: 0.5, z: -3 }, halfExtents: { x: 1, y: 0.5, z: 1 } },
   ],
 };

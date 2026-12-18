@@ -9,7 +9,7 @@
 //   - use no network, except that the dev server can listen on localhost.
 // The environment is replaced, so no keys are inherited.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -81,15 +81,21 @@ function sandboxArgs(gameDir: string, jail: Jail, script: string[], serve: boole
 }
 
 /** Run the game's unit tests in the sandbox. */
-export async function runTestsSandboxed(gameDir: string): Promise<{ ok: boolean; output: string }> {
+export async function runTestsSandboxed(gameDir: string, signal?: AbortSignal): Promise<{ ok: boolean; output: string }> {
   const vitest = join(gameDir, 'node_modules/vitest/vitest.mjs');
   const jail = makeJail();
   try {
     const { stdout, stderr } = await run(
       'sandbox-exec',
-      sandboxArgs(gameDir, jail, [vitest, 'run', '--root', gameDir, '--color=false'], false),
-      { cwd: gameDir, env: jail.env, timeout: 120_000 },
+      sandboxArgs(gameDir, jail, [vitest, 'run', '--root', gameDir, '--color=false', ...(signal ? ['--reporter=json', '--outputFile', join(jail.dir, 'report.json')] : [])], false),
+      { cwd: gameDir, env: jail.env, timeout: 120_000, signal },
     );
+    if (signal) {
+      const report = JSON.parse(readFileSync(join(jail.dir, 'report.json'), 'utf8'));
+      const ok = report.success === true && report.numTotalTests > 0 &&
+        report.numPassedTests === report.numTotalTests && report.numFailedTestSuites === 0;
+      return { ok, output: '' };
+    }
     return { ok: true, output: `${stdout}\n${stderr}` };
   } catch (e) {
     const err = e as { stdout?: string; stderr?: string; message: string };

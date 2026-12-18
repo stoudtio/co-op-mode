@@ -1,0 +1,276 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f4ee;
+  color: #202922;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+header,
+main,
+.row,
+.brand,
+.tags,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header {
+  padding: 20px 4%;
+  border-bottom: 1px solid #d6d7ce;
+}
+.brand {
+  font-size: 21px;
+  letter-spacing: -1px;
+  font-weight: 800;
+}
+i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  background: #a6b0a6;
+  border-radius: 50%;
+  margin-right: 9px;
+}
+.brand i {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border: 7px solid #24372c;
+  background: #ff6c40;
+}
+a {
+  color: #305949;
+  font-weight: 650;
+  font-size: 14px;
+  text-underline-offset: 4px;
+  display: block;
+}
+header a {
+  margin-left: auto;
+}
+main {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 190px minmax(430px, 1.6fr) minmax(300px, 1fr);
+  margin: 42px auto;
+  padding: 0 4%;
+  gap: 3vw;
+  max-width: 1550px;
+}
+small,
+code,
+.time {
+  font:
+    600 12px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+small {
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: #59695e;
+}
+h1,
+h2 {
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  margin: 10px 0 24px;
+}
+h1 {
+  font-size: clamp(32px, 3vw, 48px);
+}
+h2 {
+  font-size: 26px;
+  margin: 0;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  border-radius: 9px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid #d4d7cc;
+  max-width: 100%;
+}
+button,
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+button:hover:enabled,
+summary:hover {
+  color: #994221;
+  border-color: #ff7041;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+aside button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 14px 0;
+  padding: 15px;
+  background: transparent;
+}
+aside strong {
+  display: block;
+  margin-top: 6px;
+}
+.selected {
+  background: #e3eddd;
+  border-color: #85a282;
+}
+p {
+  font-size: 14px;
+  color: #59695e;
+}
+.deck {
+  padding: 25px;
+  border-radius: 18px;
+  background: #172c24;
+  color: #edf6eb;
+  box-shadow: 0 6px 12px #132e2210;
+}
+.row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.live i,
+.primary {
+  background: #ff7546;
+}
+.time {
+  text-align: center;
+  font-size: clamp(52px, 6.5vw, 100px);
+  font-weight: 500;
+  letter-spacing: -0.065em;
+  margin: 36px 0;
+  background: repeating-linear-gradient(
+      90deg,
+      #849788 0 1px,
+      transparent 1px 3%
+    )
+    bottom/100% 6px no-repeat;
+  padding-bottom: 22px;
+}
+.controls {
+  margin-top: 22px;
+}
+.controls button {
+  flex: 1;
+  border: 0;
+  color: #172c24;
+  padding: 14px 6px;
+}
+.live .stop {
+  background: #ff7546;
+}
+.tags {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 15px 0;
+}
+.tags button {
+  font-size: 13px;
+  text-transform: capitalize;
+}
+details,
+article,
+.empty {
+  border: 1px solid #d9dbd1;
+  background: #fffefa;
+  padding: 18px;
+  border-radius: 14px;
+  margin: 16px 0;
+}
+label,
+select,
+form {
+  display: block;
+  margin: 12px 0;
+}
+input[type='checkbox'] {
+  margin-right: 10px;
+  accent-color: #23533b;
+}
+form input {
+  width: 100%;
+  margin: 5px 0;
+}
+.empty {
+  text-align: center;
+  padding: 35px 20px;
+  margin-bottom: 32px;
+}
+.reel {
+  font-size: 35px;
+  letter-spacing: -4px;
+  color: #799385;
+}
+.moment {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  border-top: 1px solid #eee;
+  font-size: 13px;
+  text-align: left;
+}
+.moment span {
+  margin-left: auto;
+}
+video {
+  width: 100%;
+}
+[role='alert'] {
+  background: #ffe1cd;
+  color: #822f11;
+  padding: 12px;
+  border-radius: 8px;
+}
+@media (max-width: 1050px) {
+  main {
+    grid-template-columns: 1fr 1fr;
+  }
+  aside {
+    grid-column: 1/-1;
+  }
+  aside button {
+    width: auto;
+    display: inline-block;
+    margin: 5px;
+  }
+  aside p,
+  header small {
+    display: none;
+  }
+}
+@media (max-width: 790px) {
+  main {
+    display: block;
+    margin: 15px auto;
+  }
+  aside {
+    margin-bottom: 24px;
+  }
+  .deck {
+    padding: 16px;
+  }
+  .time {
+    font-size: 15vw;
+  }
+  .controls button {
+    font-size: 14px;
+  }
+}

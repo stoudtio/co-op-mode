@@ -42,7 +42,7 @@ export class History {
   }
 
   /** Commit whatever the turn changed in the game. Returns null when nothing changed. */
-  async commitTurn(message: string): Promise<string | null> {
+  async commitTurn(_message: string): Promise<string | null> {
     await git(this.dir, 'add', '-A', '--', GAME_PATH);
     try {
       await git(this.dir, 'diff', '--cached', '--quiet');
@@ -50,12 +50,11 @@ export class History {
     } catch {
       // exit code 1: there are staged changes
     }
-    const subject = message.replace(/\s+/g, ' ').trim().slice(0, 72) || 'Workshop change';
     await git(
       this.dir,
       '-c', 'user.name=Workshop',
       '-c', 'user.email=workshop@localhost',
-      'commit', '--no-verify', '-q', '-m', `workshop: ${subject}`,
+      'commit', '--no-verify', '-q', '-m', 'Workshop change',
     );
     this.redoStack = [];
     return this.head();

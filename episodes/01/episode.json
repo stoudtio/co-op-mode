@@ -1,0 +1,100 @@
+{
+  "id": "01",
+  "title": "Meet Axel",
+  "status": "planned",
+  "links": [
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 46
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 19
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 56
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 57
+    }
+  ],
+  "shots": [
+    {
+      "id": "01-1",
+      "name": "From drawing to game",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "01-2",
+      "name": "The foundry wakes",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "01-3",
+      "name": "A name for the companion",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "01-4",
+      "name": "First creation",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "01-5",
+      "name": "Playtest",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "01-6",
+      "name": "Meanwhile… and next time",
+      "planned": true,
+      "clipIds": []
+    }
+  ],
+  "recordingIds": [],
+  "cutPath": "cut.json",
+  "publish": {
+    "title": "",
+    "description": "",
+    "chapters": [],
+    "credits": "",
+    "madeForKids": true,
+    "approval": {
+      "state": "held"
+    },
+    "items": [
+      {
+        "key": "veto",
+        "label": "Premiere Night review",
+        "state": "todo"
+      },
+      {
+        "key": "producer",
+        "label": "Executive Producer approval",
+        "state": "todo"
+      },
+      {
+        "key": "hold",
+        "label": "Episode 1 filmed and approved",
+        "state": "todo"
+      },
+      {
+        "key": "archive",
+        "label": "Verify encrypted archive and retention dates",
+        "state": "todo"
+      }
+    ],
+    "retention": {}
+  }
+}
