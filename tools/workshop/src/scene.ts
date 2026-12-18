@@ -104,6 +104,35 @@ export function creation(text: string): Intent | undefined {
 }
 
 export type Request = { action: 'create' | 'edit'; design: Design; parts: z.infer<typeof proposal>['parts'] };
+// This is the final data boundary, independent of the natural-language parser.
+// Parse into fresh objects. Do not serialize the caller's objects or their hooks.
+const effects = z.array(z.enum([...new Set(motion.values())])).max(6)
+  .refine(values => new Set(values).size === values.length);
+const attributes = z.strictObject({
+  color: z.enum(Object.keys(colors)).optional(),
+  direction: z.enum([...directions]).optional(),
+  size: z.enum([...sizes]).optional(),
+  effects,
+});
+export const outboundScene = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('create'),
+    design: attributes.extend({
+      object: z.enum(Object.keys(shapes)),
+      count: z.int().min(1).max(8).optional(),
+    }),
+    parts: z.array(z.never()).max(0),
+  }),
+  z.strictObject({
+    action: z.literal('edit'),
+    design: attributes,
+    parts: proposal.shape.parts.refine(parts => {
+      const first = parts[0];
+      return first?.x === 0 && first.y === 0 && first.z === 0;
+    }),
+  }),
+]);
+
 type Point = { x: number; y: number; z: number };
 
 export function plan(intent: Intent, current: Scene, point?: Point) {

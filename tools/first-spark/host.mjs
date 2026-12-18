@@ -18,7 +18,7 @@ const synthetic=mode==='--synthetic';
 const apiKey=synthetic ? undefined : process.env.WORKSHOP_OPENAI_API_KEY;
 delete process.env.WORKSHOP_OPENAI_API_KEY;
 if (!synthetic && !apiKey) throw Error('Live mode needs its own Workshop key');
-if (!synthetic && process.env.WORKSHOP_ASTRA_VERIFIED!=='access-retention-and-cost')
+if (!synthetic && process.env.WORKSHOP_ASTRA_VERIFIED!=='supervised-game-only-and-cost')
   throw Error('Review the provider requirements in tools/workshop/README.md first');
 const dirs=prepare((synthetic?'demo-':'live-')+room+'-'+session);
 const engine=await createEngine({...dirs,synthetic,apiKey});

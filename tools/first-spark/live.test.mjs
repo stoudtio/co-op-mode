@@ -58,7 +58,7 @@ test('provider approval expires without a fallback request',async t=>{
     if (previous===undefined) delete process.env.WORKSHOP_ASTRA_VERIFIED;
     else process.env.WORKSHOP_ASTRA_VERIFIED=previous;
   });
-  process.env.WORKSHOP_ASTRA_VERIFIED='access-retention-and-cost';
+  process.env.WORKSHOP_ASTRA_VERIFIED='supervised-game-only-and-cost';
   const propose=provider({apiKey:'sk-fixture'});
   const later=Date.now()+4*60*60*1000;
   t.mock.method(Date,'now',()=>later);

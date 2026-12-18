@@ -64,7 +64,7 @@ export async function startLive({token,approved,read=credential,check=checkAcces
 async function launch() {
   const token=process.env.WORKSHOP_BRIDGE_TOKEN;
   delete process.env.WORKSHOP_BRIDGE_TOKEN;
-  const approved=process.env.WORKSHOP_ASTRA_VERIFIED==='access-retention-and-cost';
+  const approved=process.env.WORKSHOP_ASTRA_VERIFIED==='supervised-game-only-and-cost';
   const {bridge}=await startLive({token,approved});
   const input=createInterface({input:process.stdin});
   const timer=setTimeout(()=>input.close(),4*60*60*1000);

@@ -173,7 +173,7 @@ it('rejects outside paths and foreign edits without touching them', async () => 
 
 it('uses a synthetic HTTP response and sends only the action and bounce, ignoring provider prose and paths', async () => {
   const { opts, file, git } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'access-retention-and-cost');
+  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
   const reply = (edit: object) => Response.json({ status: 'completed', output: [
     { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(edit) }] },
   ] });
@@ -196,7 +196,7 @@ it('uses a synthetic HTTP response and sends only the action and bounce, ignorin
 
 it('rejects a delayed provider response after pause and never enters staging', async () => {
   const { opts, file } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'access-retention-and-cost');
+  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
   const started = deferred();
   const delayed = deferred();
   let requestSignal: AbortSignal | null | undefined;
@@ -275,7 +275,7 @@ it('stages grouped creations with bounce and recovers scene, edits and reservati
 
 it('sends only canonical game fields and rejects invalid structured groups before staging', async () => {
   const { opts, git } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'access-retention-and-cost');
+  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
   const part = { shape: 'cone', color: '#55FF00', x: 0, y: 1, z: 0, width: 1, height: 2, depth: 1,
     spin: 2, bob: 0, speed: 0, spring: 0 };
   const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected dispatch'));
@@ -287,10 +287,11 @@ it('sends only canonical game fields and rejects invalid structured groups befor
   host.resume();
   const base = host.revision;
   for (const speech of ['build a cube for Jamie', 'make a rocket my address is 123', 'make a cube 12345',
-    'make a cube @school', 'add a link', 'build a robot and run code', 'make it spin']) {
+    'make a cube @school', 'add a cube user@example.org', 'build a rocket 555-123-4567', 'add a link', 'build a robot and run code', 'make it spin']) {
     expect((await host.turn(speech)).kind).toBe('no-change');
   }
   expect(network).not.toHaveBeenCalled();
+  expect(host.reservations).toBe(0);
   const point = { ...target, point: { x: 7.12345, y: 1, z: 4 }, note: 'private-fixture' };
   for (const bad of [{ parts: [part], bounce: 10 }, { parts: Array(9).fill(part) },
     ...[{ script: 'unsafe' }, { group: 2 }, { x: 6 }, { color: 'url()' }, { spin: 7 }, { width: -1 }]

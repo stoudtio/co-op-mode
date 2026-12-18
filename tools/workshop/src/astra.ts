@@ -1,9 +1,13 @@
-import { rehearsal, schema, type Request } from './scene.ts';
+import { outboundScene, rehearsal, schema, type Request } from './scene.ts';
 import { z } from 'zod';
 
 export const settings = z.strictObject({ bounce: z.union([z.literal(0), z.literal(1), z.literal(10)]) });
 export type Bounce = z.infer<typeof settings>['bounce'];
-type Action = 'place' | 'boost' | 'restore' | 'remove';
+const trampoline = z.strictObject({
+  action: z.enum(['place', 'boost', 'restore', 'remove']),
+  current: settings.shape.bounce,
+});
+type Action = z.infer<typeof trampoline>['action'];
 
 // Only a closed vocabulary crosses the boundary. Never interpolate an utterance,
 // target, path, screenshot, test output or provider error into either direction.
@@ -42,11 +46,12 @@ export function provider(options: ProviderOptions) {
     typeof action === 'string' ? { bounce: desired(action, current) } : rehearsal(action);
   const key = options.apiKey?.trim();
   // Host operator attestations, never console options. No implicit key fallback.
-  if (!key || process.env.WORKSHOP_ASTRA_VERIFIED !== 'access-retention-and-cost') return;
+  if (!key || process.env.WORKSHOP_ASTRA_VERIFIED !== 'supervised-game-only-and-cost') return;
   const approvedUntil = Date.now() + 4 * 60 * 60 * 1000;
   return async (action: Action | Request, current: Bounce, signal: AbortSignal): Promise<unknown> => {
     if (Date.now() >= approvedUntil) throw Error('Recheck session approval');
     const building = typeof action !== 'string';
+    const input = building ? outboundScene.parse(action) : trampoline.parse({ action, current });
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
@@ -58,7 +63,7 @@ export function provider(options: ProviderOptions) {
           Use full dimensions, center coordinates, Y spin in radians/sec, vertical bob amplitude and
           speed in radians/sec, spring launch velocity. Zero disables each effect. Forward is negative Z.`
           : 'Set trampoline bounce. Place or restore means 1, boost means 10, remove means 0.',
-        input: JSON.stringify(building ? action : { action, current }),
+        input: JSON.stringify(input),
         text: { format: { type: 'json_schema', name: building ? 'creation' : 'trampoline', strict: true,
           schema: building ? schema : { type: 'object', additionalProperties: false, required: ['bounce'],
             properties: { bounce: { type: 'integer', enum: [0, 1, 10] } } } } },

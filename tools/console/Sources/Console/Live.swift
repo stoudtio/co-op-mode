@@ -4,7 +4,7 @@ import SwiftUI
 final class Live: ObservableObject {
   static let installed = Bundle.main.object(forInfoDictionaryKey: "WorkshopLive") as? Bool == true
   static let token = UUID().uuidString + UUID().uuidString
-  @Published var privacy = false
+  @Published var supervised = false
   @Published var pricing = false
   @Published var ready = false
   @Published var starting = false
@@ -19,7 +19,7 @@ final class Live: ObservableObject {
   }
 
   func start() {
-    guard Self.installed, privacy, pricing, !starting, child == nil else { return }
+    guard Self.installed, supervised, pricing, !starting, child == nil else { return }
     let task = Process(), input = Pipe(), output = Pipe()
     let path = "/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/opt/node@24/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     let script = Bundle.main.resourceURL!.appendingPathComponent("tools/first-spark/live.mjs")
@@ -28,7 +28,7 @@ final class Live: ObservableObject {
     task.currentDirectoryURL = Bundle.main.resourceURL
     task.environment = ["PATH": path, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
       "LANG": "en_US.UTF-8", "WORKSHOP_BRIDGE_TOKEN": Self.token,
-      "WORKSHOP_ASTRA_VERIFIED": "access-retention-and-cost"]
+      "WORKSHOP_ASTRA_VERIFIED": "supervised-game-only-and-cost"]
     task.standardInput = input
     task.standardOutput = output
     task.standardError = FileHandle.nullDevice
@@ -56,7 +56,7 @@ final class Live: ObservableObject {
         self.starting = false
         self.child = nil
         self.commands = nil
-        self.privacy = false
+        self.supervised = false
         self.pricing = false
         if self.ready {
           // Never leave a paired bridge pointed at a port that we no longer own.
@@ -80,17 +80,18 @@ struct LiveSetup: View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Live Workshop").font(.largeTitle.bold())
       Text("Astra 6.3   •   Training room   •   First Spark")
-      Text("Only structured game instructions go to OpenAI. Voice, transcripts and pointing coordinates stay local.")
-      Text("Confirm these settings for the Workshop key in the Private vault. Model lookup cannot verify retention or billing.").foregroundStyle(.secondary)
-      Toggle("I verified Zero Data Retention is active for this project and model.", isOn: $live.privacy)
+      Label("Game-only requests", systemImage: "checkmark.shield").font(.headline)
+      Text("The host checks each request before sending game actions, design options and relative shapes. Audio, transcripts and pointing coordinates stay on your Macs.")
+      Text("OpenAI receives account and network metadata. Standard abuse monitoring may retain requests and responses for up to 30 days, with exceptions.").foregroundStyle(.secondary)
+      Toggle("I’ll supervise play and keep personal information out of this session.", isOn: $live.supervised)
       Toggle("I verified standard rates are at most $8 input and $40 output per million tokens.", isOn: $live.pricing)
       Text("Each attempt reserves $0.50. The 10-attempt limit survives restart. Approval expires after four hours.")
       HStack {
-        SwiftUI.Link("Data controls", destination: URL(string:"https://platform.openai.com/settings/organization/data-controls")!)
+        SwiftUI.Link("Data controls", destination: URL(string:"https://developers.openai.com/api/docs/guides/your-data")!)
         SwiftUI.Link("Astra pricing", destination: URL(string:"https://developers.openai.com/api/docs/models/gpt-6.3-astra")!)
         Spacer()
         Button("Start paused") { live.start() }
-          .buttonStyle(.borderedProminent).disabled(!live.privacy || !live.pricing || live.starting)
+          .buttonStyle(.borderedProminent).disabled(!live.supervised || !live.pricing || live.starting)
       }
       Text(live.message).foregroundStyle(.secondary)
     }.padding(32).frame(width: 660).disabled(live.starting)
