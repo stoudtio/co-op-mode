@@ -1,3 +1,5 @@
+import { Raycaster, Scene, Vector3 } from 'three';
+import { creations } from '../src/render/solids';
 import { beforeAll, expect, it } from 'vitest';
 import { level, training } from '../src/game/level';
 import { createInitialState } from '../src/game/state';
@@ -106,5 +108,63 @@ it('lets the player fall through a ring but supports the rim', () => {
   state.position.y = 2;
   advance(40);
   expect(state.position.y).toBeCloseTo(1.5);
+  dispose();
+});
+
+function rocket() {
+  const body = { ...solid, x: 3, spin: 1.5, shape: 'cylinder' as const };
+  const fin = { ...body, shape: 'box' as const, width: 2, depth: 0.3 };
+  return [
+    body,
+    { ...body, shape: 'cone' as const, y: 2 },
+    { ...body, y: 3 },
+    { ...body, y: 4 },
+    { ...fin, x: 5 },
+    { ...fin, x: 1 },
+    { ...fin, z: 4, depth: 2, width: 0.3 },
+    { ...fin, z: 0, depth: 2, width: 0.3 },
+  ];
+}
+
+it('targets the rotated fin of an eight-part rocket around its offset body', () => {
+  const state = createInitialState(training);
+  state.scene = rocket();
+  const built = creations(new Scene());
+  built.update(state);
+  state.time = Math.PI / 3;
+  built.update(state);
+  const ray = new Raycaster(new Vector3(3, 5, -0.7), new Vector3(0, -1, 0));
+  const hit = ray.intersectObjects(built.meshes, false)[0]!;
+  expect(hit.object === built.meshes[4]).toBe(true);
+  expect(hit.object.name).toBe('group-1');
+  expect(hit.point.y).toBeCloseTo(1.5);
+  expect(state.scene[4]!.x).toBe(5);
+});
+
+it('lands on a rotating fin and rides it through a further quarter turn', () => {
+  const { state, advance, dispose } = play(training);
+  state.scene = rocket();
+  state.time = Math.PI / 3 - 1 / 60;
+  Object.assign(state.position, { x: 3, y: 1.505, z: -0.7 });
+  state.grounded = false;
+  state.velocity.y = -1;
+  advance(1);
+  expect(state.grounded).toBe(true);
+  expect(state.position.y).toBeCloseTo(1.5);
+  advance(63);
+  expect(state.position.x).toBeCloseTo(3 + 2.7 * Math.cos(state.time * 1.5));
+  expect(state.position.z).toBeCloseTo(2 - 2.7 * Math.sin(state.time * 1.5));
+  expect(state.grounded).toBe(true);
+  dispose();
+});
+
+it('leaves no spring contact behind when the fins rotate away', () => {
+  const { state, advance, dispose } = play(training);
+  state.scene = rocket().map((part) => ({ ...part, spring: 15 }));
+  state.time = Math.PI / 6;
+  Object.assign(state.position, { x: 5, y: 1.5, z: 2 });
+  advance(1);
+  expect(state.velocity.y).toBeLessThan(0);
+  expect(state.grounded).toBe(false);
   dispose();
 });

@@ -40,13 +40,24 @@ export function validScene(value: unknown): value is Solid[] {
 
 export const elevation = (s: Solid, t: number) => s.y + s.bob * Math.sin(t * s.speed);
 
-// Transform the foot point into unit shape space. A hollow ring has two edges.
-export function bounds(s: Solid, p: Vec3, t: number) {
-  const angle = t * s.spin,
-    c = Math.cos(angle),
-    d = Math.sin(angle);
-  const x = ((c * (p.x - s.x) - d * (p.z - s.z)) * 2) / s.width;
-  const z = ((d * (p.x - s.x) + c * (p.z - s.z)) * 2) / s.depth;
+// Positive yaw turns +X toward -Z. The first part fixes the group's vertical axis.
+export function rotateAroundGroup(scene: Solid[], s: Solid, point: Vec3, angle: number) {
+  const pivot = scene.find((part) => part.group === s.group) ?? s;
+  const x = point.x - pivot.x, z = point.z - pivot.z;
+  const c = Math.cos(angle), d = Math.sin(angle);
+  return { x: pivot.x + c * x + d * z, z: pivot.z - d * x + c * z };
+}
+
+export function pose(scene: Solid[], s: Solid, t: number) {
+  const angle = t * s.spin;
+  return { ...rotateAroundGroup(scene, s, s, angle), y: elevation(s, t), angle };
+}
+
+// Undo group rotation before measuring the foot point in unit shape space.
+export function bounds(s: Solid, p: Vec3, t: number, scene: Solid[] = [s]) {
+  const local = rotateAroundGroup(scene, s, p, -t * s.spin);
+  const x = ((local.x - s.x) * 2) / s.width;
+  const z = ((local.z - s.z) * 2) / s.depth;
   const r = Math.hypot(x, z),
     y = elevation(s, t),
     h = s.height / 2;

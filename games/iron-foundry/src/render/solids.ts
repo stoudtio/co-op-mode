@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { elevation, type Solid } from '../game/solids';
+import { pose, type Solid } from '../game/solids';
 import type { GameState } from '../game/types';
 
 function geometry(shape: Solid['shape']) {
@@ -48,8 +48,10 @@ export function creations(scene: T.Scene) {
     }
     items.forEach((s, i) => {
       const m = meshes[i]!;
-      m.position.set(s.x, elevation(s, time), s.z);
-      m.rotation.y = s.spin * time;
+      const { x, y, z, angle } = pose(items, s, time);
+      m.position.set(x, y, z);
+      m.rotation.y = angle;
+      m.updateMatrixWorld();
       if (s.spring) m.material.emissiveIntensity = 0.38 + 0.25 * Math.sin(time * 5);
     });
   }

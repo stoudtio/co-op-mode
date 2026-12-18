@@ -1,4 +1,4 @@
-import { bounds } from './solids';
+import { bounds, elevation, rotateAroundGroup } from './solids';
 import type { Physics } from './physics';
 import type { GameEvent, GameState, InputFrame } from './types';
 import { FIXED_DT, WORLD_GRAVITY } from './tuning';
@@ -25,14 +25,14 @@ export function step(state: GameState, physics: Physics, input: InputFrame, dt =
     v.y = 10;
     state.buffer = state.grace = 0;
   }
-  // Carry resting feet with bobbing surfaces, unless jumping away.
+  // Carry resting feet with spinning and bobbing surfaces, unless jumping away.
   const previous = { ...p };
   if (state.grounded && v.y === 0) {
     for (const solid of state.scene) {
-      const old = bounds(solid, p, state.time - dt);
-      const now = bounds(solid, p, state.time);
-      if (old && now && Math.abs(old.top - p.y) < 0.001) {
-        p.y = now.top;
+      const old = bounds(solid, p, state.time - dt, state.scene);
+      if (old && Math.abs(old.top - p.y) < 0.001) {
+        Object.assign(p, rotateAroundGroup(state.scene, solid, p, dt * solid.spin));
+        p.y += elevation(solid, state.time) - elevation(solid, state.time - dt);
         break;
       }
     }
@@ -40,12 +40,12 @@ export function step(state: GameState, physics: Physics, input: InputFrame, dt =
   // An edit or a rotation may put solid geometry around the player.
   // Lift the feet out before blocking lateral movement.
   for (const solid of state.scene) {
-    const surface = bounds(solid, p, state.time);
+    const surface = bounds(solid, p, state.time, state.scene);
     if (
       surface &&
       p.y < surface.top &&
       p.y + 1.7 > surface.bottom &&
-      previous.y + 1.7 > (bounds(solid, previous, state.time - dt)?.bottom ?? -Infinity)
+      previous.y + 1.7 > (bounds(solid, previous, state.time - dt, state.scene)?.bottom ?? -Infinity)
     ) {
       p.y = surface.top;
       v.y = Math.max(0, v.y);
@@ -58,7 +58,7 @@ export function step(state: GameState, physics: Physics, input: InputFrame, dt =
     const old = p[axis];
     p[axis] += v[axis] * dt;
     const blocked = state.scene.some((s) => {
-      const b = bounds(s, p, state.time);
+      const b = bounds(s, p, state.time, state.scene);
       return b && p.y < b.top - 0.14 && p.y + 1.7 > b.bottom;
     });
     if (
@@ -91,9 +91,9 @@ export function step(state: GameState, physics: Physics, input: InputFrame, dt =
     }
   }
   for (const solid of state.scene) {
-    const b = bounds(solid, p, state.time);
+    const b = bounds(solid, p, state.time, state.scene);
     if (!b) continue;
-    const old = bounds(solid, previous, state.time - dt);
+    const old = bounds(solid, previous, state.time - dt, state.scene);
     if (v.y > 0 && before + 1.7 <= (old?.bottom ?? b.bottom) && p.y + 1.7 >= b.bottom) {
       p.y = b.bottom - 1.7;
       v.y = 0;

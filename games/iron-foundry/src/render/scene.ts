@@ -66,6 +66,8 @@ export function createView(container: HTMLElement, level: Level, practice: boole
   window.addEventListener('resize', resize);
   const ray = new T.Raycaster(),
     hand = new T.Vector3();
+  let selected: T.Object3D | null = null;
+  const localHit = new T.Vector3(), worldHit = new T.Vector3();
   let aim: Aim | null = null;
   const focus = new T.Vector3().copy(level.spawn),
     desired = new T.Vector3();
@@ -74,8 +76,11 @@ export function createView(container: HTMLElement, level: Level, practice: boole
     point(x: number, y: number) {
       ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
       const hit = ray.intersectObjects([...env.targets, ...built.meshes], false)[0];
+      selected = null;
       aim = null;
       if (hit && hit.object.name.startsWith('group-')) {
+        selected = hit.object;
+        selected.worldToLocal(localHit.copy(hit.point));
         aim = { id: hit.object.name, point: { x: hit.point.x, y: hit.point.y, z: hit.point.z } };
       } else if (hit) {
         const { position, scale, name } = hit.object;
@@ -86,6 +91,7 @@ export function createView(container: HTMLElement, level: Level, practice: boole
       return aim;
     },
     clear() {
+      selected = null;
       aim = null;
     },
     render(state: GameState) {
@@ -99,6 +105,14 @@ export function createView(container: HTMLElement, level: Level, practice: boole
       camera.position.set(focus.x, 3.35 + focus.y + lift * 0.66, focus.z + 5.85 + lift * 0.11);
       camera.lookAt(focus.x, 1.17 + focus.y - lift * 0.22, focus.z - 2.6);
       built.update(state);
+      if (selected && aim) {
+        if (selected.parent === scene) {
+          selected.localToWorld(worldHit.copy(localHit));
+          Object.assign(aim.point, { x: worldHit.x, y: worldHit.y, z: worldHit.z });
+        } else {
+          selected = aim = null;
+        }
+      }
       hero.update(state, aim?.point);
       robot?.(state);
       env.animate(t);
