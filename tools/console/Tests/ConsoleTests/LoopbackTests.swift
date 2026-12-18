@@ -1,5 +1,6 @@
 import Combine
 import Network
+import WebKit
 import XCTest
 
 @testable import Console
@@ -30,10 +31,40 @@ final class LoopbackTests: XCTestCase {
         if pending { DispatchQueue.main.async { host.approve(client.code) } }
       }
       let payload = Data("synthetic".utf8)
-      client.onChange = { if $0 { client.send(payload) } }
-      host.onData = { data in
-        XCTAssertEqual(data, payload)
-        received.fulfill()
+      let sender = GamePreview(), receiver = GamePreview()
+      let bundle = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("../../games/iron-foundry/dist-console").standardizedFileURL
+      let game = Game(root: bundle)
+      let web = first ? nil : game.make(reveal: false)
+      web?.frame = NSRect(x: 0, y: 0, width: 900, height: 540)
+      var count = 0
+      client.onChange = { [weak client] online in
+        guard online, let client else { sender.reset(); return }
+        XCTAssertFalse(sender.sharing)
+        if first { client.send(payload) }
+        else { sender.start(client, game: game) }
+      }
+      client.onData = { [weak client] data in
+        XCTAssertEqual(data, GamePreview.ack)
+        sender.acknowledge()
+        if count == 2, let client { sender.stop(client) }
+      }
+      host.onData = { [weak host] data in
+        if first {
+          XCTAssertEqual(data, payload)
+          received.fulfill()
+        } else if data == GamePreview.stopped {
+          XCTAssertFalse(receiver.accept(data))
+          XCTAssertNil(receiver.image)
+          XCTAssertFalse(sender.sharing)
+          XCTAssertEqual(count, 2)
+          received.fulfill()
+        } else {
+          XCTAssertTrue(receiver.accept(data))
+          count += 1
+          host?.send(GamePreview.ack)
+        }
       }
       listener.newConnectionHandler = { host.connect($0) }
       listener.stateUpdateHandler = { [weak listener] state in
@@ -42,7 +73,7 @@ final class LoopbackTests: XCTestCase {
         }
       }
       listener.start(queue: .main)
-      withExtendedLifetime(approval) { wait(for: [received], timeout: 5) }
+      withExtendedLifetime((approval,web)) { wait(for: [received], timeout: 15) }
       XCTAssertTrue(host.online && client.online)
       if !first {
         host.revoke()

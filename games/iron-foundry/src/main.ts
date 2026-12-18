@@ -19,7 +19,7 @@ type HotData = { state?: GameState; reloads?: number };
 
 declare global {
   interface Window {
-    __game?: { state: GameState; headless: boolean; reloads: number };
+    __game?: { state: GameState; headless: boolean; reloads: number; previewFrame?: () => HTMLCanvasElement };
   }
 }
 
@@ -67,6 +67,14 @@ async function start() {
   raf = requestAnimationFrame(frame);
 
   window.__game = { state, headless, reloads };
+
+  // Native preview reads only the 3D render, never DOM controls or transcripts.
+  if (privateBuild && view && params.has('workshop')) {
+    window.__game.previewFrame = () => {
+      view.render(state);
+      return container.querySelector('canvas')!;
+    };
+  }
 
   hot?.dispose(() => {
     cancelAnimationFrame(raf);

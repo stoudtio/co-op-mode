@@ -8,6 +8,7 @@ struct Reply: Codable {
   let recording: Bool
   let recordingKnown: Bool
   let scene: Objects
+  var build: BuildInfo? = nil
   var reservations: Int? = nil
   var pad: Pad? = nil
   var room: String? = nil

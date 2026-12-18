@@ -32,6 +32,14 @@ The second build requires games/iron-foundry/dist-console/index.html. It never f
 * After separate consent and engine selection, launch with --speech to enable local speech and spoken replies. Use the game's hold control for targeting. The game passes the current target on spark-mic down. F8 is an untargeted fallback and can be mapped to a USB button. Enable standard function keys or use Fn. Releasing ends audio input before final transcription. Focus loss, link loss and a 30-second limit cancel input. The app writes no audio files. The console sends recognized instructions to the host. Keep input synthetic until privacy gates pass.
 * **Stop Recording** or F12 on either active app sends stop independently of builds. **Cancel build** only cancels work. Use the host directly when disconnected. Treat unknown or unconfirmed capture as potentially active and check Studio. The apps expose no start or consent command.
 
+## Director view
+
+Use matching builds on both Macs. On the paired console choose **Share game**. The host displays the game camera at up to four frames per second, without controls, speech, transcripts or other windows. The WebKit game renders into its own canvas. No desktop capture permission or tunnel is required. **Stop sharing game** clears the preview. A missing acknowledgement, connection loss or room mismatch ends sharing. Reconnect with sharing off. Recording is independent.
+
+The host displays the current or most recent build outcome and elapsed time, including local validation. Live Workshop shows remaining attempts and the unreserved portion of the local allowance. These values do not measure provider charges. Disconnect clears the diagnostic display.
+
+The existing paired transport carries a bounded JPEG (up to 640 × 360 and 48,000 bytes) with at most one outstanding frame. The receiver acknowledges it with byte 0xf2. Byte 0xf1 ends the stream. Frames stay in memory and bypass the Node bridge, Studio, Git and the provider. Preview pixels are discarded after two seconds without a fresh frame. To check a release, verify sharing, stopping, disconnect and reconnect on both Macs, then test a build while sharing.
+
 ## Offline and transport behavior
 
 WKWebView serves signed local assets via a restricted workshop scheme with a nonpersistent website data store. The console caches the last bridge scene, trampoline position and bounce separately for training and reveal under ~/Library/Application Support/WorkshopCache. Only these game fields persist. Asset updates require a new bundle. No host, provider, Git or web server is needed for offline Play.

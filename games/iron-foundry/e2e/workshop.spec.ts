@@ -5,6 +5,7 @@ test('public build ignores private flags and bridge messages', async ({ page }) 
   await page.goto('http://localhost:4173/?workshop&training');
   await expect(page.locator('header')).toHaveText('Iron Foundry');
   await expect(page.locator('footer')).toHaveCount(0);
+  expect(await page.evaluate(() => typeof window.__game?.previewFrame)).toBe('undefined');
   expect(
     await page.evaluate(() => {
       window.dispatchEvent(new CustomEvent('spark-change', { detail: { bounce: 1 } }));

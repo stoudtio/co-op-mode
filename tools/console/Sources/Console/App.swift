@@ -4,6 +4,7 @@ import SwiftUI
 struct Update: Codable {
   let command: String
   let result: Reply?
+  var previewSupported: Bool? = nil
 }
 
 final class Room: ObservableObject {
@@ -27,6 +28,9 @@ final class Room: ObservableObject {
   private var lastStatus = Date.distantPast
   @Published var recording: Bool?
   @Published var enabled = false
+  let preview = GamePreview()
+  @Published var canShare = false
+  @Published var build: BuildInfo?
   @Published var reservations: Int?
   @Published var note = ""
   @Published var benchmark = Benchmark()
@@ -83,6 +87,10 @@ final class Room: ObservableObject {
     }
     link.onChange = { [weak self] online in
       guard let self else { return }
+      self.preview.reset()
+      self.canShare = false
+      self.build = nil
+      self.reservations = nil
       self.speech.cancel()
       self.enabled = false
       self.recording = nil
@@ -94,23 +102,30 @@ final class Room: ObservableObject {
     if host {
       relay.deliver = { [weak self] command, result in
         guard let self else { return }
-        let update = Update(command: command.rawValue, result: result)
+        let update = Update(command: command.rawValue, result: result, previewSupported: true)
         self.apply(update)
         if let data = try? JSONEncoder().encode(update) { self.link.send(data) }
       }
       link.onData = { [weak self] data in
+        if data.first == 0xff || data == GamePreview.stopped {
+          if self?.preview.accept(data) == true { self?.link.send(GamePreview.ack) }
+          return
+        }
         guard let message = try? Message(peer: data) else { return }
         self?.relay.accept(message)
       }
     } else {
       link.onData = { [weak self] data in
+        if data == GamePreview.ack { self?.preview.acknowledge(); return }
         if let update = try? JSONDecoder().decode(Update.self, from: data) { self?.apply(update) }
       }
     }
     let pulse = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
       guard let self else { return }
-      if self.host { self.relay.poll() }
+      if self.host { self.relay.poll(); self.preview.expire() }
       if Date().timeIntervalSince(self.lastStatus) > 4 {
+        self.canShare = false
+        if self.preview.sharing { self.preview.stop(self.link) }
         self.recording = nil
         if self.note == "Capture stopped" { self.note = "Check capture on host" }
         self.disable()
@@ -161,7 +176,14 @@ final class Room: ObservableObject {
   }
 
   func apply(_ update: Update) {
+    if !host {
+      canShare = link.online && update.previewSupported == true && update.result != nil
+        && update.result?.room == (args.contains("--reveal") ? "reveal" : "training")
+      if !canShare && preview.sharing { preview.stop(link) }
+    }
     guard let result = update.result else {
+      build = nil
+      reservations = nil
       recording = nil
       disable()
       note = "Bridge unavailable · check capture on host"
@@ -175,6 +197,7 @@ final class Room: ObservableObject {
       note = "Different room · check the host"
       return
     }
+    build = result.build
     reservations = result.reservations
     displayedRevision = result.revision
     switch update.command {
@@ -242,6 +265,7 @@ struct Controls: View {
         Text(room.note)
         Spacer()
         if !room.host {
+          ShareGame(room: room, preview: room.preview)
           Button("Launch at login") {
             do {
               try SMAppService.mainApp.register()
@@ -280,7 +304,8 @@ struct Controls: View {
             Text(room.note)
           } else {
             Controls(room: room, link: room.link)
-            if !room.host { GameView(game: room.game, reveal: room.args.contains("--reveal")) }
+            if room.host { DirectorView(room: room, preview: room.preview, link: room.link) }
+            else { GameView(game: room.game, reveal: room.args.contains("--reveal")) }
           }
         }.frame(minWidth: 900, minHeight: 160)
           .onAppear {

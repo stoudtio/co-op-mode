@@ -41,6 +41,8 @@ Install once from a reviewed checkout with Node 24, Xcode, the 1Password CLI and
 
 Relaunching preserves the same game and reservations. When all ten are used, only local operations such as undo remain available. No key, vault session or API budget controls belong on the MacBook.
 
+For a read-only preview, select **Share game** on the updated MacBook after connection. See [Director view](../console/README.md#director-view) for privacy, limits and testing. The host can display the game while Create stays paused.
+
 ## Production
 
 - [Studio Zero](../control-plane/README.md) runs on port 4180. Use its source checklist before capture. [Episode 0](../../episodes/00/run-of-show.md) can use plain OBS footage imported later.
