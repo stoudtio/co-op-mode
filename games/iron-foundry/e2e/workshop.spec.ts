@@ -14,6 +14,8 @@ test('public build ignores private flags and bridge messages', async ({ page }) 
 });
 
 test('rehearsal accepts a name, allows free input and resets on reload', async ({ page }) => {
+  // Two cold WebGL starts can exceed 30 seconds on software-rendered CI.
+  test.setTimeout(75_000);
   await page.goto(consoleUrl + '?workshop');
   await expect(page.locator('header')).toBeVisible();
   await page.evaluate(() => {

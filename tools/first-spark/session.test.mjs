@@ -22,3 +22,23 @@ test('reuse a named, remote-free private copy without touching the source',t=>{
   assert.equal(readFileSync(join(prepare('demo',opts).repo,'fixture'),'utf8'),'changed');
   assert.equal(readFileSync(join(dir,'fixture'),'utf8'),'initial');
 });
+
+test('accepts shallow sources but refuses missing or switched live sessions',t=>{
+  const root=mkdtempSync(join(tmpdir(),'spark-shallow-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const git=(...args)=>execFileSync('git',args,{cwd:root,stdio:'pipe'});
+  git('init','-q');
+  for (const text of ['one','two']) {
+    writeFileSync(join(root,'fixture'),text);
+    git('add','fixture');
+    git('-c','user.name=Test','-c','user.email=test@localhost','commit','-qm','test');
+  }
+  const source=join(root,'source');
+  git('clone','--depth=1','file://'+root,source);
+  const opts={source,directory:join(root,'sessions'),install:false};
+  assert.throws(()=>prepare('live',{...opts,existingOnly:true}));
+  const {repo}=prepare('live',opts);
+  assert.equal(readFileSync(join(repo,'fixture'),'utf8'),'two');
+  git('-C',repo,'checkout','-qb','workshop/other');
+  assert.throws(()=>prepare('live',opts));
+});

@@ -8,6 +8,7 @@ struct Reply: Codable {
   let recording: Bool
   let recordingKnown: Bool
   let scene: Objects
+  var reservations: Int? = nil
   var pad: Pad? = nil
   var room: String? = nil
   var revision: String? = nil
@@ -60,7 +61,7 @@ final class Bridge: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
       builds.invalidateAndCancel()
       builds = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
     }
-    guard let token = ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"], !token.isEmpty
+    guard let token = Live.installed ? Live.token : ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"], !token.isEmpty
     else { return completion(nil) }
     var request = URLRequest(url: URL(string: "http://127.0.0.1:4190/console")!)
     request.httpMethod = "POST"

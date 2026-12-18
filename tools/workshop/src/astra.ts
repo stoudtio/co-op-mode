@@ -25,6 +25,16 @@ export function desired(action: Action, current: Bounce): Bounce {
   return action === 'boost' ? 10 : 1;
 }
 
+export const MODEL = 'gpt-6.3-astra';
+// Standard tier only. Bound the complete serialized request, including schema.
+// Budget one token per UTF-8 byte plus 8K for provider framing and schema overhead.
+// At $8/$40 per million this reserves <$0.28 before rounding up to a $0.50 slot.
+export function boundedBody(payload: object) {
+  const body = JSON.stringify(payload);
+  if (Buffer.byteLength(body) > 16_384) throw Error('Request exceeds session allowance');
+  return body;
+}
+
 export interface ProviderOptions { apiKey?: string; synthetic?: boolean }
 
 export function provider(options: ProviderOptions) {
@@ -33,13 +43,15 @@ export function provider(options: ProviderOptions) {
   const key = options.apiKey?.trim();
   // Host operator attestations, never console options. No implicit key fallback.
   if (!key || process.env.WORKSHOP_ASTRA_VERIFIED !== 'access-retention-and-cost') return;
+  const approvedUntil = Date.now() + 4 * 60 * 60 * 1000;
   return async (action: Action | Request, current: Bounce, signal: AbortSignal): Promise<unknown> => {
+    if (Date.now() >= approvedUntil) throw Error('Recheck session approval');
     const building = typeof action !== 'string';
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: 'gpt-6.3-astra', store: false, max_output_tokens: building ? 2048 : 256,
+      body: boundedBody({
+        model: MODEL, service_tier: 'default', store: false, max_output_tokens: building ? 2048 : 256,
         instructions: building ? `Compose one 3D game object group from up to eight parts.
           Create around (0,0,0) with base on y=0, positive Y up. For edits, coordinates are relative to the
           first part's original center. Return the whole group, preserving unrequested features.

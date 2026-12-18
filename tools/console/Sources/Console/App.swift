@@ -8,9 +8,9 @@ struct Update: Codable {
 
 final class Room: ObservableObject {
   let args = CommandLine.arguments
-  var host: Bool { args.contains("--host") }
+  var host: Bool { Live.installed || args.contains("--host") }
   var bench: Bool { args.contains("--benchmark") }
-  let link = Link(host: CommandLine.arguments.contains("--host"))
+  let link = Link(host: Live.installed || CommandLine.arguments.contains("--host"))
   let game = Game(root: Bundle.main.resourceURL!.appendingPathComponent("Game"))
   private lazy var cache = Cache(reveal: args.contains("--reveal"))
   private let speech = Speech()
@@ -27,6 +27,7 @@ final class Room: ObservableObject {
   private var lastStatus = Date.distantPast
   @Published var recording: Bool?
   @Published var enabled = false
+  @Published var reservations: Int?
   @Published var note = ""
   @Published var benchmark = Benchmark()
   @Published var stopping = false
@@ -66,7 +67,7 @@ final class Room: ObservableObject {
       }
     }
     if bench { return }
-    if host && ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"]?.isEmpty != false {
+    if host && !Live.installed && ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"]?.isEmpty != false {
       note = "Bridge token missing"
     }
     if !host, let saved = cache.read() { game.change(saved) }
@@ -174,6 +175,7 @@ final class Room: ObservableObject {
       note = "Different room · check the host"
       return
     }
+    reservations = result.reservations
     displayedRevision = result.revision
     switch update.command {
     case "stop":
@@ -255,41 +257,60 @@ struct Controls: View {
 
 @main struct WorkshopApp: App {
   @StateObject private var room = Room()
+  @StateObject private var live = Live()
   var body: some Scene {
     Window("Workshop", id: "workshop") {
-      VStack(spacing: 0) {
-        if room.bench {
-          Text("Local speech · Hold F8").font(.headline)
-          Text(room.benchmark.prompt).font(.largeTitle).padding()
-          Text(room.note)
-        } else {
-          Controls(room: room, link: room.link)
-          if !room.host { GameView(game: room.game, reveal: room.args.contains("--reveal")) }
-        }
-      }.frame(minWidth: 900, minHeight: 160)
-        .onAppear {
-          room.start()
-          if !room.host && !room.bench {
-            DispatchQueue.main.async {
-              if let window = NSApp.windows.first(where: { $0.canBecomeKey }),
-                !window.styleMask.contains(.fullScreen)
-              {
-                window.toggleFullScreen(nil)
+      if Live.installed && !live.ready {
+        LiveSetup(live: live)
+      } else {
+        VStack(spacing: 0) {
+          if Live.installed {
+            HStack {
+              Text("Live Workshop · Astra 6.3").font(.title2.bold())
+              Spacer()
+              if let used = room.reservations {
+                Text("\(used) of 10 attempts reserved · $5 limit")
+              }
+              LiveControls(room: room, link: room.link, live: live)
+            }.padding()
+          }
+          if room.bench {
+            Text("Local speech · Hold F8").font(.headline)
+            Text(room.benchmark.prompt).font(.largeTitle).padding()
+            Text(room.note)
+          } else {
+            Controls(room: room, link: room.link)
+            if !room.host { GameView(game: room.game, reveal: room.args.contains("--reveal")) }
+          }
+        }.frame(minWidth: 900, minHeight: 160)
+          .onAppear {
+            room.start()
+            if !room.host && !room.bench {
+              DispatchQueue.main.async {
+                if let window = NSApp.windows.first(where: { $0.canBecomeKey }),
+                  !window.styleMask.contains(.fullScreen)
+                {
+                  window.toggleFullScreen(nil)
+                }
               }
             }
           }
-        }
-        .onReceive(
-          NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
-        ) { _ in room.blur() }
-        .onReceive(
-          NSWorkspace.shared.notificationCenter.publisher(
-            for: NSWorkspace.willSleepNotification, object: nil)
-        ) { _ in room.link.drop() }
-        .onDisappear {
-          room.blur()
-          room.link.suspend()
-        }
+          .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
+          ) { _ in room.blur() }
+          .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(
+              for: NSWorkspace.willSleepNotification, object: nil)
+          ) { _ in room.link.drop() }
+          .onDisappear {
+            room.blur()
+            room.link.suspend()
+            if Live.installed {
+              live.send("quit")
+              NSApp.terminate(nil)
+            }
+          }
+      }
     }
   }
 }
