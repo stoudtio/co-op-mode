@@ -86,7 +86,7 @@ final class RoomTests: XCTestCase {
     until(ask, "the page asks on its own")
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     XCTAssertEqual(requests, 1)
-    console.gesture.note()
+    console.gesture.note(.request)
     until(ask, "the page asks after a click")
     until("document.body?.dataset.build === 'first' && window.said.join() === 'Ready 0!' && window.__game.state.position.x === 3", "undo")
     XCTAssertEqual(requests, 2)

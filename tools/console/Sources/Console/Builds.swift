@@ -114,19 +114,25 @@ final class BuildReceiver {
 }
 
 /// Game code is written by the AI, so it can't be trusted to say that a person asked for something.
-/// Each request or microphone hold from the page needs its own fresh click, Return or V key.
+/// A finished click or Return allows one request. A press or the V key allows one microphone hold.
+/// The words still come from the page, so the daily limit, the checks and undo are the backstop.
 struct Gesture {
-  private var last: TimeInterval?
-  mutating func note(_ now: TimeInterval = ProcessInfo.processInfo.systemUptime) { last = now }
-  mutating func take(_ now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-    defer { last = nil }
-    return last.map { now - $0 < 1 } ?? false
+  enum Use { case request, talk }
+  private var last: (use: Use, at: TimeInterval)?
+
+  mutating func note(_ use: Use, _ now: TimeInterval = ProcessInfo.processInfo.systemUptime) { last = (use, now) }
+  mutating func take(_ use: Use, _ now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+    guard let last, last.use == use else { return false }
+    self.last = nil
+    return now - last.at < 1
   }
-  static func counts(_ event: NSEvent) -> Bool {
+  static func use(_ event: NSEvent) -> Use? {
     switch event.type {
-    case .leftMouseDown, .leftMouseUp: return true
-    case .keyDown: return !event.isARepeat && [36, 76, 9].contains(event.keyCode)  // Return, Enter, V
-    default: return false
+    case .leftMouseUp: return .request
+    case .leftMouseDown: return .talk
+    case .keyDown where !event.isARepeat && [36, 76].contains(event.keyCode): return .request  // Return, Enter
+    case .keyDown where !event.isARepeat && event.keyCode == 9: return .talk  // V
+    default: return nil
     }
   }
 }

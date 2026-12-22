@@ -116,18 +116,21 @@ final class BuildTests: XCTestCase {
 
   func testOnlyDeliberateInputCountsAndEachIsUsedOnce() throws {
     var gesture = Gesture()
-    XCTAssertFalse(gesture.take(5))
-    gesture.note(5)
-    XCTAssertTrue(gesture.take(5.5))
-    XCTAssertFalse(gesture.take(5.6))
-    gesture.note(6)
-    XCTAssertFalse(gesture.take(7.5))
+    XCTAssertFalse(gesture.take(.request, 5))
+    gesture.note(.talk, 5)
+    XCTAssertFalse(gesture.take(.request, 5.1))
+    gesture.note(.request, 5.2)
+    XCTAssertTrue(gesture.take(.request, 5.5))
+    XCTAssertFalse(gesture.take(.request, 5.6))
+    gesture.note(.request, 6)
+    XCTAssertFalse(gesture.take(.request, 7.5))
     func key(_ code: UInt16, repeating: Bool = false) throws -> NSEvent {
       try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
         context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: repeating, keyCode: code))
     }
-    XCTAssertTrue(Gesture.counts(try key(36)))
-    XCTAssertFalse(Gesture.counts(try key(36, repeating: true)))
-    for play: UInt16 in [49, 13, 0, 1, 2] { XCTAssertFalse(Gesture.counts(try key(play)), "Moving and jumping never count") }
+    XCTAssertEqual(Gesture.use(try key(36)), .request)
+    XCTAssertEqual(Gesture.use(try key(9)), .talk)
+    XCTAssertNil(Gesture.use(try key(36, repeating: true)))
+    for play: UInt16 in [49, 13, 0, 1, 2] { XCTAssertNil(Gesture.use(try key(play)), "Moving and jumping never count") }
   }
 }

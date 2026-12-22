@@ -64,8 +64,11 @@ export function codex(path = process.env['PATH'] ?? ''): { program: string; limi
   if (!link) throw new Error('Codex is not installed');
   // Started by its real path, because Codex starts itself again inside the sandbox.
   const program = realpathSync(link);
-  const readable = ['/opt/homebrew', '/usr/local', program].map((p) => `${JSON.stringify(p)}="read"`).join(',');
-  return { program, limits: ['-c', 'default_permissions="game"', '-c', `permissions.game.filesystem={":minimal"="read",${readable},":workspace_roots"={"."="write"}}`] };
+  // Homebrew's programs, without the settings and data other services keep there. Node needs one file from them.
+  const access = [[program, 'read'], ...['/opt/homebrew', '/usr/local'].flatMap((p) =>
+    [[p, 'read'], [p + '/etc', 'deny'], [p + '/var', 'deny'], [p + '/etc/openssl@3/openssl.cnf', 'read']])];
+  const rules = access.map(([p, rule]) => `${JSON.stringify(p)}="${rule}"`).join(',');
+  return { program, limits: ['-c', 'default_permissions="game"', '-c', `permissions.game.filesystem={":minimal"="read",${rules},":workspace_roots"={"."="write"}}`] };
 }
 /** Astra through Codex on Jason's own ChatGPT sign-in: his development work, no API key. Its shell gets
  * no network, and can read or write nothing of Jason's except the game copy. */

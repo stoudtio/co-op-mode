@@ -41,6 +41,7 @@ it('keeps the backup out of everything but the game copy and off the network', (
   const { program, limits } = codex('/nowhere:' + dir);
   const profile = limits.join(' ');
   expect(limits).toContain('default_permissions="game"');
+  for (const p of ['/opt/homebrew', '/usr/local']) for (const d of ['etc', 'var']) expect(profile).toContain(`"${p}/${d}"="deny"`);
   expect(program).toBe(join(dir, 'real'));
   expect(profile).toContain(`"${dir}/real"="read"`);
   expect(profile).toContain('":workspace_roots"={"."="write"}');

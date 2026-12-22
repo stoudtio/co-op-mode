@@ -63,7 +63,7 @@ final class Room: ObservableObject {
     guard monitor == nil else { return }
     monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp]) { [weak self] event in
       guard let self else { return event }
-      if Gesture.counts(event) { self.gesture.note() }
+      if let use = Gesture.use(event) { self.gesture.note(use) }
       guard event.type == .keyDown || event.type == .keyUp else { return event }
       if event.keyCode == 100 && !self.host {  // F8
         if !event.isARepeat {
@@ -101,11 +101,11 @@ final class Room: ObservableObject {
     }
     game.event = { [weak self] name, detail in
       guard let self else { return }
-      if name == "spark-mic", let held = detail["held"] as? Bool, !held || self.gesture.take() {
+      if name == "spark-mic", let held = detail["held"] as? Bool, !held || self.gesture.take(.talk) {
         if held { self.target = self.versioned(detail["target"]) }
         self.mic(held)
       }
-      if name == "spark-request", let text = detail["text"] as? String, self.gesture.take() {
+      if name == "spark-request", let text = detail["text"] as? String, self.gesture.take(.request) {
         self.submit(text, target: self.versioned(detail["target"]))
       }
     }
