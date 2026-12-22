@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/workshop/**'
       - 'tools/first-spark/**'
+      - 'games/iron-foundry/**'
       - '.github/workflows/workshop.yml'
   push:
     branches: [main]
@@ -37,4 +38,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: node --test ../first-spark/*.test.mjs
+      # The rehearsal opens real builds in the browser version the game pins.
+      - run: npx --yes playwright@$(node -p "require('../../games/iron-foundry/package.json').devDependencies['@playwright/test']") install chromium
       - run: node ../first-spark/rehearse.mjs

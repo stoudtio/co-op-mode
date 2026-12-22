@@ -31,6 +31,8 @@ Safety:
 
 export const SYSTEM_PROMPT = `${GAME_GUIDE}
 
+A child is waiting to play, so aim to finish within 45 seconds. Read every file you need in one go. Decide on the simplest version that does what was asked, without weighing alternatives, and start editing. Don't write new tests. Only update ones your change makes wrong.
+
 You can read and write only inside the game folder. Before you finish, call run_tests. If anything fails, fix it.`;
 
 /** The only extra tool: check types and run the game's unit tests, sandboxed (see sandbox.ts). No arguments. */
@@ -75,7 +77,7 @@ export function buildOptions(cfg: AgentConfig): Options {
   return {
     cwd: cfg.gameDir,
     model: cfg.model ?? MODEL,
-    effort: cfg.effort ?? 'medium',
+    effort: cfg.effort ?? 'low',
     fallbackModel: FALLBACK_MODEL,
     systemPrompt: SYSTEM_PROMPT,
     tools: [...FILE_TOOLS],

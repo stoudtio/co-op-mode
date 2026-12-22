@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { transfer } from '../bench/files.ts';
+import { transfer } from '../src/files.ts';
 import { order } from '../bench/gallery.ts';
 import { measured } from '../bench/run.ts';
 import { requests } from '../bench/requests.ts';

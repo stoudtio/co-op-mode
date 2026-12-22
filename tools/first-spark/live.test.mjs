@@ -2,24 +2,23 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer} from 'node:net';
-import {credential,checkAccess,startLive} from './live.mjs';
-import {boundedBody} from '../workshop/src/astra.ts';
+import {credential,checkAccess,pick,startLive} from './live.mjs';
 
 test('only use the concealed field, exact model and no redirect',async()=>{
-  assert.throws(()=>credential(()=>JSON.stringify({fields:[{id:'credential',type:'STRING',value:'sk-test'}]})));
+  assert.throws(()=>credential(()=>JSON.stringify({fields:[{id:'credential',type:'STRING',value:'sk-ant-test'}]})));
   const key=credential((cmd,args)=>{
     assert.equal(cmd,'op');
     assert.ok(args.includes('Private'));
-    return JSON.stringify({fields:[{id:'credential',type:'CONCEALED',value:'sk-test'}]});
+    return JSON.stringify({fields:[{id:'credential',type:'CONCEALED',value:'sk-ant-test'}]});
   });
-  assert.equal(key,'sk-test');
+  assert.equal(key,'sk-ant-test');
   await checkAccess(key,async(url,options)=>{
-    assert.equal(url,'https://api.openai.com/v1/models/gpt-6.3-astra');
+    assert.equal(url,'https://api.anthropic.com/v1/models/claude-opus-5-6');
     assert.equal(options.redirect,'error');
-    return Response.json({id:'gpt-6.3-astra'});
+    assert.equal(options.headers['x-api-key'],key);
+    return Response.json({id:'claude-opus-5-6'});
   });
   await assert.rejects(checkAccess(key,async()=>Response.json({id:'different'})));
-  assert.throws(()=>boundedBody({text:'☃'.repeat(6000)}));
 });
 
 test('no credential access before approval or while practice is running',async t=>{
@@ -37,32 +36,26 @@ test('failed model lookup stays closed, valid launch starts paused without expos
   const config={approved:true,token:'t'.repeat(64),port:0,open:()=>({}),read:()=>'sk-fixture',
     studio:{recording:async()=>false},check:async()=>{throw Error('sk-fixture')},
     create:async opts=>{
-      assert.equal(opts.apiKey,'sk-fixture');
-      assert.equal(opts.synthetic,false);
-      return {reservations:4,pause(){},cancel(){},close(){}};
+      assert.equal(opts.builder.name,'Opus 5.6');
+      assert.equal(opts.meter.limitUsd,5);
+      return {spending:{builder:opts.builder.name,spentUsd:1,limitUsd:5},pause(){},cancel(){},close(){}};
     }};
   await assert.rejects(startLive(config),{message:'access'});
   const {bridge}=await startLive({...config,check:async()=>{}});
   t.after(()=>bridge.close());
   const reply=await bridge.dispatch({kind:'status'});
   assert.equal(reply.enabled,false);
-  assert.equal(reply.reservations,4);
+  assert.equal(reply.spending.spentUsd,1);
   assert.ok(!JSON.stringify(reply).includes('sk-fixture'));
   await assert.rejects(bridge.dispatch({kind:'enable'}));
 });
 
-test('provider approval expires without a fallback request',async t=>{
-  const {provider}=await import('../workshop/src/astra.ts');
-  const previous=process.env.WORKSHOP_ASTRA_VERIFIED;
-  t.after(()=>{
-    if (previous===undefined) delete process.env.WORKSHOP_ASTRA_VERIFIED;
-    else process.env.WORKSHOP_ASTRA_VERIFIED=previous;
-  });
-  process.env.WORKSHOP_ASTRA_VERIFIED='supervised-game-only-and-cost';
-  const propose=provider({apiKey:'sk-fixture'});
-  const later=Date.now()+4*60*60*1000;
-  t.mock.method(Date,'now',()=>later);
-  const network=t.mock.method(globalThis,'fetch',()=>assert.fail('unexpected generation'));
-  await assert.rejects(propose('place',0,new AbortController().signal),/approval/);
-  assert.equal(network.mock.callCount(),0);
+test('the backup is chosen by the operator, uses no key and never stands in for Opus',async()=>{
+  const never=()=>assert.fail('wrong builder');
+  assert.equal((await pick({who:'astra',read:never,check:never,backup(){}})).name,'Astra 6.3');
+  await assert.rejects(pick({who:'astra',read:never,check:never,backup(){throw Error('x')}}),{message:'codex'});
+  await assert.rejects(pick({read(){throw Error('x')},check:never,backup:never}),{message:'key'});
+  await assert.rejects(pick({who:'other',read:never,check:never,backup:never}),{message:'codex'});
+  const config={approved:true,token:'t'.repeat(64),port:0,open:never};
+  for (const dailyUsd of [0,51,NaN]) await assert.rejects(startLive({...config,dailyUsd}),/approval/);
 });

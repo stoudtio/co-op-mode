@@ -85,11 +85,11 @@ export function createApp(capture: Capture, port: number, offline = false) {
   app.get('/api/state', (c) => c.json(status(capture)))
   app.post('/api/heartbeat', async (c) => {
     const info = z.union([
-      z.strictObject({ reservations: z.int().min(0).max(10), synthetic: z.boolean() }),
+      z.strictObject({ spentUsd: z.number().min(0), limitUsd: z.number().min(0), synthetic: z.boolean() }),
       z.strictObject({}),
     ]).parse(await c.req.json())
-    capture.budget = 'reservations' in info
-      ? { reservations: info.reservations, synthetic: info.synthetic }
+    capture.budget = 'spentUsd' in info
+      ? { spentUsd: info.spentUsd, limitUsd: info.limitUsd, synthetic: info.synthetic }
       : undefined
     capture.heartbeat = Date.now()
     return c.json({ sessionId: capture.lib.active()?.id ?? null })

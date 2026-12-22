@@ -1,6 +1,6 @@
 import { level as foundry, training } from './game/level';
 import { createPhysics, disposePhysics, initPhysics } from './game/physics';
-import { createInitialState } from './game/state';
+import { createInitialState, resume } from './game/state';
 import { step } from './game/step';
 import { FIXED_DT, MAX_FRAME_DT } from './game/tuning';
 import type { GameState } from './game/types';
@@ -20,6 +20,8 @@ type HotData = { state?: GameState; reloads?: number };
 declare global {
   interface Window {
     __game?: { state: GameState; headless: boolean; reloads: number; previewFrame?: () => HTMLCanvasElement };
+    /** Set by the console app before it loads a new build. */
+    __resume?: Partial<GameState>;
   }
 }
 
@@ -31,6 +33,7 @@ document.title = level.name;
 const hot = import.meta.hot;
 const data = (hot?.data ?? {}) as HotData;
 const state = data.state ?? createInitialState(level);
+if (privateBuild && !data.state) resume(state, level, window.__resume);
 const reloads = data.state ? (data.reloads ?? 0) + 1 : 0;
 data.state = state;
 data.reloads = reloads;

@@ -11,29 +11,73 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
 
   init(root: URL) { self.root = root.resolvingSymlinksInPath() }
 
+  /// The build being played. Nil means the copy inside the app.
+  private(set) var build: Build?
+  private var query = ""
+  private var started: (() -> Void)?
+  private static let events = """
+    const ready = live => window.webkit.messageHandlers.spark.postMessage({name:'spark-ready',detail:{live}})
+    window.addEventListener('load', () => ready(false))
+    window.addEventListener('spark-ready', () => ready(true))
+    for (const name of ['spark-request','spark-mic']) {
+      window.addEventListener(name, e => window.webkit.messageHandlers.spark.postMessage({name,detail:e.detail}))
+    }
+    window.addEventListener('blur', () => window.dispatchEvent(new CustomEvent('spark-mic',{detail:{held:false}})))
+    """
+
   func make(reveal: Bool) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
     config.setURLSchemeHandler(self, forURLScheme: "workshop")
-    let scripts = config.userContentController
-    scripts.add(self, name: "spark")
-    scripts.addUserScript(
-      WKUserScript(
-        source: """
-          const ready = () => window.webkit.messageHandlers.spark.postMessage({name:'spark-ready',detail:{}})
-          window.addEventListener('load', ready)
-          window.addEventListener('spark-ready', ready)
-          for (const name of ['spark-request','spark-mic']) {
-            window.addEventListener(name, e => window.webkit.messageHandlers.spark.postMessage({name,detail:e.detail}))
-          }
-          window.addEventListener('blur', () => window.dispatchEvent(new CustomEvent('spark-mic',{detail:{held:false}})))
-          """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    config.userContentController.add(self, name: "spark")
     let view = WKWebView(frame: .zero, configuration: config)
     view.navigationDelegate = self
     web = view
-    let query = reveal ? "workshop" : "training&workshop"
-    view.load(URLRequest(url: URL(string: "workshop://game/index.html?" + query)!))
+    query = reveal ? "workshop" : "training&workshop"
+    load(resume: nil)
     return view
+  }
+
+  private func load(resume: String?) {
+    guard let web else { return }
+    ready = false
+    let scripts = web.configuration.userContentController
+    scripts.removeAllUserScripts()
+    for source in [resume.map { "window.__resume = " + $0 }, Self.events].compactMap({ $0 }) {
+      scripts.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    let version = build.map { "&build=" + $0.id.prefix(12) } ?? ""
+    web.load(URLRequest(url: URL(string: "workshop://game/index.html?" + query + version)!))
+  }
+
+  /// Start with a saved build, before the view exists.
+  func begin(with saved: Build?) { if web == nil { build = saved } }
+
+  /// Swap in another build with the player where they were. Waits, reporting false, while
+  /// someone is typing or talking. A game that has stopped answering is replaced anyway.
+  func swap(to next: Build?, started: @escaping () -> Void, done: @escaping (Bool) -> Void) {
+    guard let web else { build = next; return done(true) }
+    var answered = false
+    let go = { [weak self] (state: [String: Any]?) in
+      guard let self, !answered else { return }
+      answered = true
+      if state?["busy"] as? Bool == true { return done(false) }
+      // Not-a-number positions can't be written as JSON. Start fresh instead.
+      let player = (state?["player"] as? [String: Any]).flatMap {
+        JSONSerialization.isValidJSONObject($0) ? try? JSONSerialization.data(withJSONObject: $0) : nil
+      }
+      self.build = next
+      self.started = started
+      self.load(resume: player.map { String(decoding: $0, as: UTF8.self) })
+      done(true)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { go(nil) }
+    web.callAsyncJavaScript("""
+      const typing = document.querySelector('footer form:not([hidden]) input')?.value;
+      const talking = document.querySelector('#talk')?.getAttribute('aria-pressed') === 'true';
+      const {position, facing, discovered, companion} = window.__game?.state ?? {};
+      return {busy: !!typing || talking, player: position ? {position: {x: position.x, y: position.y, z: position.z}, facing, discovered: !!discovered, companion: companion || ''} : null};
+      """, arguments: [:], in: nil, in: .page) { result in go((try? result.get()) as? [String: Any]) }
   }
 
   func webView(
@@ -50,14 +94,20 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
     do {
       guard let url = task.request.url, url.host == "game" else { throw Failure.invalid }
       let file = root.appendingPathComponent(url.path).standardizedFileURL.resolvingSymlinksInPath()
-      guard file.path.hasPrefix(root.path + "/") else { throw Failure.invalid }
-      let data = try Data(contentsOf: file)
+      let data: Data
+      if let build {
+        guard let bytes = build.files[String(url.path.dropFirst())] else { throw Failure.invalid }
+        data = bytes
+      } else {
+        guard file.path.hasPrefix(root.path + "/") else { throw Failure.invalid }
+        data = try Data(contentsOf: file)
+      }
       let types = ["js": "text/javascript", "mjs": "text/javascript", "wasm": "application/wasm"]
       let mime =
         types[file.pathExtension] ?? UTType(filenameExtension: file.pathExtension)?
         .preferredMIMEType ?? "application/octet-stream"
       let headers = [
-        "Content-Type": mime, "Access-Control-Allow-Origin": "*",
+        "Content-Type": mime, "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*",
         "Content-Security-Policy":
           "default-src workshop: data: blob:; script-src workshop: blob: 'wasm-unsafe-eval'; style-src workshop: 'unsafe-inline'; frame-src 'none'; form-action 'none'",
       ]
@@ -81,6 +131,10 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
     if name == "spark-ready" {
       ready = true
       if let latest { change(latest) }
+      if detail["live"] as? Bool == true {
+        started?()
+        started = nil
+      }
     } else {
       event(name, detail)
     }

@@ -1,10 +1,15 @@
-// Each request gets a fresh copy of the committed game. Only allowed files move from the
-// builder's copy to the clean one that is graded, so nothing it did elsewhere counts or runs.
-import { execFileSync } from 'node:child_process';
+// The builder works on its own copy of the game. Only allowed files move from there to the
+// clean copy that is checked, so nothing it did elsewhere counts or runs.
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { checkPath } from '../src/guard.ts';
-import { GAME_PATH } from '../src/history.ts';
+import { checkPath } from './guard.ts';
+import { GAME_PATH } from './history.ts';
+
+/** Copy a folder without duplicating its data on disk, which makes node_modules quick to copy. */
+export const clone = (from: string, to: string, signal?: AbortSignal) =>
+  promisify(execFile)('/bin/cp', ['-cR', from, to], { env: {}, signal });
 
 export function freshCopy(repo: string, dest: string): string {
   mkdirSync(dest, { recursive: true });

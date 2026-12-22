@@ -7,6 +7,7 @@ import {createInterface} from 'node:readline';
 import {makeBridge} from './bridge.mjs';
 import {connectStudio} from './studio.mjs';
 import {prepare} from './session.mjs';
+import {log,pick,spending} from './live.mjs';
 import {createEngine} from '../workshop/src/engine.ts';
 
 const binary=resolve(import.meta.dirname,'../console/.build/Workshop.app/Contents/MacOS/Console');
@@ -15,13 +16,13 @@ if (!['training','reveal'].includes(room)) throw Error('Choose training or revea
 if (!session || !['--live','--synthetic'].includes(mode)) throw Error('Specify a session name and --synthetic or --live');
 if (!existsSync(binary)) throw Error('Build the host app with tools/console/build.sh --host-only');
 const synthetic=mode==='--synthetic';
-const apiKey=synthetic ? undefined : process.env.WORKSHOP_OPENAI_API_KEY;
-delete process.env.WORKSHOP_OPENAI_API_KEY;
-if (!synthetic && !apiKey) throw Error('Live mode needs its own Workshop key');
-if (!synthetic && process.env.WORKSHOP_ASTRA_VERIFIED!=='supervised-game-only-and-cost')
-  throw Error('Review the provider requirements in tools/workshop/README.md first');
-const dirs=prepare((synthetic?'demo-':'live-')+room+'-'+session);
-const engine=await createEngine({...dirs,synthetic,apiKey});
+const key=process.env.WORKSHOP_ANTHROPIC_API_KEY;
+delete process.env.WORKSHOP_ANTHROPIC_API_KEY;
+if (!synthetic && (!key || process.env.WORKSHOP_APPROVED!=='supervised-no-personal-details'))
+  throw Error('Review the live requirements in tools/workshop/README.md first');
+const live=synthetic ? {} : {builder:await pick({read:()=>key}),meter:spending(5),log};
+const dirs=prepare((synthetic?'demo-':'code-')+room+'-'+session);
+const engine=await createEngine({...dirs,synthetic,...live});
 const token=randomBytes(32).toString('hex');
 const bridge=makeBridge({engine,token,room,studio:connectStudio()});
 bridge.server.listen(4190,'127.0.0.1');

@@ -9,7 +9,9 @@ struct Reply: Codable {
   let recordingKnown: Bool
   let scene: Objects
   var build: BuildInfo? = nil
-  var reservations: Int? = nil
+  var spending: Spending? = nil
+  /// The build that matches this revision. Practice sends none and uses the game inside the app.
+  var bundle: String? = nil
   var pad: Pad? = nil
   var room: String? = nil
   var revision: String? = nil
@@ -57,19 +59,32 @@ final class Bridge: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   ) {
     completionHandler(nil)
   }
+  private func request(_ body: Data, timeout: TimeInterval) -> URLRequest? {
+    guard let token = Live.installed ? Live.token : ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"], !token.isEmpty
+    else { return nil }
+    var request = URLRequest(url: URL(string: "http://127.0.0.1:4190/console")!)
+    request.httpMethod = "POST"
+    request.timeoutInterval = timeout
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = body
+    return request
+  }
+  func bundle(_ id: String, completion: @escaping (Data?) -> Void) {
+    guard let body = try? JSONEncoder().encode(["kind": "bundle", "id": id]),
+      let request = request(body, timeout: 10) else { return completion(nil) }
+    session.dataTask(with: request) { data, response, _ in
+      completion((response as? HTTPURLResponse)?.statusCode == 200 ? data : nil)
+    }.resume()
+  }
   func post(_ message: Message, completion: @escaping Completion) {
     if message.kind == .disconnect || message.kind == .cancel {
       builds.invalidateAndCancel()
       builds = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
     }
-    guard let token = Live.installed ? Live.token : ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"], !token.isEmpty
+    // Writing code takes most of a minute. The host gives up after four, then checks.
+    guard let request = request(message.data, timeout: message.kind == .request ? 330 : 3)
     else { return completion(nil) }
-    var request = URLRequest(url: URL(string: "http://127.0.0.1:4190/console")!)
-    request.httpMethod = "POST"
-    request.timeoutInterval = message.kind == .request ? 90 : 3
-    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = message.data
     let channel = message.kind == .request ? builds : (message.kind == .stop ? emergency : session)
     channel.dataTask(with: request) { data, response, error in
       guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200, let data,

@@ -168,11 +168,10 @@ struct DirectorView: View {
           Text(String(format: "%.1f s elapsed", Double(info.elapsedMs)/1000)).monospacedDigit()
         }
         Divider()
-        if let used = room.reservations {
-          Text("\(max(0,10-used)) attempts left").font(.headline)
-          ProgressView(value: Double(used), total: 10)
-          if Live.installed {
-            Text(String(format: "$%.2f unreserved", Double(max(0,10-used))*0.50))
+        if let spending = room.spending {
+          Text(spending.line).font(.headline)
+          if spending.limitUsd > 0 {
+            ProgressView(value: min(spending.spentUsd, spending.limitUsd), total: spending.limitUsd)
           }
         }
         Text("Timing includes local checks.").font(.caption).foregroundStyle(.secondary)

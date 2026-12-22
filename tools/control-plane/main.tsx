@@ -273,7 +273,9 @@ function Studio() {
               <span>{state?.budget
                 ? state.budget.synthetic
                   ? 'Practice · no charges'
-                  : '$' + (state.budget.reservations * 0.5).toFixed(2) + ' / $5 reserved'
+                  : state.budget.limitUsd
+                    ? '$' + state.budget.spentUsd.toFixed(2) + ' of $' + state.budget.limitUsd + ' today'
+                    : 'ChatGPT plan · no charge'
                 : 'Spend · unavailable'}</span>
             </div>
             <div class="controls">

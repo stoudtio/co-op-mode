@@ -330,8 +330,8 @@ it('matches the real First Spark heartbeat, timeline and stop protocol', async (
   const studio = connectStudio((url: string, init: RequestInit) =>
     request(new URL(url).pathname.slice(5), init.body ? JSON.parse(String(init.body)) : undefined),
   )
-  await studio.heartbeat({ reservations: 2, synthetic: true })
-  expect(capture.budget).toEqual({ reservations: 2, synthetic: true })
+  await studio.heartbeat({ spentUsd: 1.25, limitUsd: 5, synthetic: false })
+  expect(capture.budget).toEqual({ spentUsd: 1.25, limitUsd: 5, synthetic: false })
   expect((await request('start', { ...start, mode: 'showtime' })).ok).toBe(true)
   expect(await studio.recording()).toBe(true)
   await studio.post({ kind: 'build', eventId: 'test-build' })

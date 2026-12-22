@@ -45,17 +45,14 @@ async function setup() {
   return { ...opts, opts, file, git, engine, runner };
 }
 
-it('requires host enable, rejects unverified live setup, handles control words locally and closes permanently', async () => {
+it('requires host enable, refuses to work without a builder, handles control words locally and closes permanently', async () => {
   const { opts, engine } = await setup();
   const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network'));
   expect((await engine.turn('resume')).kind).toBe('paused');
   expect((await engine.turn('build a trampoline')).kind).toBe('paused');
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', '');
-  for (const apiKey of [undefined, 'synthetic']) {
-    const live = await createEngine({ ...opts, synthetic: false, apiKey });
-    live.resume();
-    expect((await live.turn('build a trampoline')).kind).toBe('error');
-  }
+  const live = await createEngine({ ...opts, synthetic: false });
+  live.resume();
+  expect((await live.turn('build a trampoline')).kind).toBe('error');
   engine.resume();
   expect((await engine.turn('pause')).kind).toBe('paused');
   engine.close();
@@ -142,20 +139,6 @@ it.each(['cancel', 'pause', 'close'] as const)('drops active and queued work on 
   expect(existsSync(file)).toBe(false);
 });
 
-it('reserves before dispatch, charges failures across restarts and leaves local commands available', async () => {
-  const { engine, opts } = await setup();
-  const tests = vi.spyOn(sandbox, 'runTestsSandboxed').mockResolvedValue({ ok: false, output: '' });
-  engine.resume();
-  for (let i = 0; i < 10; i++) await engine.turn('make a trampoline');
-  expect(tests).toHaveBeenCalledTimes(10);
-  engine.close();
-  const again = await createEngine(opts);
-  again.resume();
-  expect((await again.turn('add a trampoline')).say).toContain('limit');
-  expect(tests).toHaveBeenCalledTimes(10);
-  expect((await again.turn('undo')).kind).toBe('no-change');
-}, 15000);
-
 it('rejects outside paths and foreign edits without touching them', async () => {
   const { engine, repo, file, opts } = await setup();
   await expect(createEngine({ ...opts, gameDir: repo })).rejects.toThrow();
@@ -169,56 +152,6 @@ it('rejects outside paths and foreign edits without touching them', async () => 
   writeFileSync(outside, 'unrelated');
   expect((await engine.turn('add a trampoline')).kind).toBe('error');
   expect(readFileSync(outside, 'utf8')).toBe('unrelated');
-});
-
-it('uses a synthetic HTTP response and sends only the action and bounce, ignoring provider prose and paths', async () => {
-  const { opts, file, git } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
-  const reply = (edit: object) => Response.json({ status: 'completed', output: [
-    { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(edit) }] },
-  ] });
-  const network = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(reply({ bounce: 1, path: '../CONTEXT.md' }))
-    .mockResolvedValueOnce(reply({ bounce: 1 })).mockRejectedValue(new Error('private-fixture'));
-  const host = await createEngine({ ...opts, synthetic: false, apiKey: 'synthetic' });
-  host.resume();
-  expect((await host.turn('add a trampoline for private-fixture')).kind).toBe('no-change');
-  expect((await host.turn('add a trampoline', { ...target, id: 'unknown' })).kind).toBe('no-change');
-  expect(network).not.toHaveBeenCalled();
-  expect((await host.turn('add a trampoline')).kind).toBe('error');
-  expect(existsSync(file)).toBe(false);
-  expect((await host.turn('please add a trampoline', { ...target, drawing: 'private-fixture' })).kind).toBe('change');
-  const body = JSON.parse(String(network.mock.calls[1]![1]!.body));
-  expect(body).toMatchObject({ model: 'gpt-6.3-astra', store: false, input: '{"action":"place","current":0}' });
-  expect(JSON.stringify(body)).not.toMatch(/please add|private-fixture/);
-  expect(git('log', '-1', '--format=%B')).not.toMatch(/please add|private-fixture/);
-  expect((await host.turn('bounce 10x')).say).not.toContain('private-fixture');
-});
-
-it('rejects a delayed provider response after pause and never enters staging', async () => {
-  const { opts, file } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
-  const started = deferred();
-  const delayed = deferred();
-  let requestSignal: AbortSignal | null | undefined;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
-    requestSignal = init?.signal;
-    started.resolve();
-    await delayed.promise;
-    return Response.json({ status: 'completed', output: [
-      { type: 'message', content: [{ type: 'output_text', text: '{"bounce":1}' }] },
-    ] });
-  });
-  const tests = vi.spyOn(sandbox, 'runTestsSandboxed');
-  const host = await createEngine({ ...opts, synthetic: false, apiKey: 'synthetic' });
-  host.resume();
-  const result = host.turn('build a trampoline');
-  await started.promise;
-  host.pause();
-  expect(requestSignal?.aborted).toBe(true);
-  delayed.resolve();
-  expect((await result).kind).toBe('cancelled');
-  expect(tests).not.toHaveBeenCalled();
-  expect(existsSync(file)).toBe(false);
 });
 
 it('rolls back publication if the branch cannot move and refuses the main checkout', async () => {
@@ -235,11 +168,10 @@ it('rolls back publication if the branch cannot move and refuses the main checko
   expect(git('status', '--porcelain')).toBe('');
 });
 
-it('stages grouped creations with bounce and recovers scene, edits and reservations after restart', async () => {
+it('stages grouped creations with bounce and recovers scene and edits after restart', async () => {
   const { engine, opts, file, git } = await setup();
   const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network'));
   expect(engine.synthetic).toBe(true);
-  expect(engine.reservations).toBe(0);
   engine.resume();
   const base = engine.revision;
   const created = await engine.turn('build two spinning bouncy red rings', target);
@@ -260,11 +192,9 @@ it('stages grouped creations with bounce and recovers scene, edits and reservati
   expect(boosted.bounce).toBe(10);
   const removed = await engine.turn('remove group 1');
   expect(removed).toMatchObject({ kind: 'change', bounce: 10, scene: [second.scene[2]] });
-  expect(engine.reservations).toBe(5);
   await engine.turn('undo');
   engine.close();
   const again = await createEngine(opts);
-  expect(again.reservations).toBe(5);
   expect(again.scene).toEqual(painted.scene);
   again.resume();
   expect((await again.turn('redo')).revision).toBe(removed.revision);
@@ -273,54 +203,11 @@ it('stages grouped creations with bounce and recovers scene, edits and reservati
   expect(network).not.toHaveBeenCalled();
 }, 20000);
 
-it('sends only canonical game fields and rejects invalid structured groups before staging', async () => {
-  const { opts, git } = await setup();
-  vi.stubEnv('WORKSHOP_ASTRA_VERIFIED', 'supervised-game-only-and-cost');
-  const part = { shape: 'cone', color: '#55FF00', x: 0, y: 1, z: 0, width: 1, height: 2, depth: 1,
-    spin: 2, bob: 0, speed: 0, spring: 0 };
-  const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected dispatch'));
-  const respond = (value: unknown) => network.mockResolvedValueOnce(Response.json({ status: 'completed',
-    output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }));
-  const tests = vi.spyOn(sandbox, 'runTestsSandboxed');
-  const host = await createEngine({ ...opts, synthetic: false, apiKey: 'synthetic' });
-  expect(host.synthetic).toBe(false);
-  host.resume();
-  const base = host.revision;
-  for (const speech of ['build a cube for Jamie', 'make a rocket my address is 123', 'make a cube 12345',
-    'make a cube @school', 'add a cube user@example.org', 'build a rocket 555-123-4567', 'add a link', 'build a robot and run code', 'make it spin']) {
-    expect((await host.turn(speech)).kind).toBe('no-change');
-  }
-  expect(network).not.toHaveBeenCalled();
-  expect(host.reservations).toBe(0);
-  const point = { ...target, point: { x: 7.12345, y: 1, z: 4 }, note: 'private-fixture' };
-  for (const bad of [{ parts: [part], bounce: 10 }, { parts: Array(9).fill(part) },
-    ...[{ script: 'unsafe' }, { group: 2 }, { x: 6 }, { color: 'url()' }, { spin: 7 }, { width: -1 }]
-      .map(fields => ({ parts: [{ ...part, ...fields }] }))]) {
-    respond(bad);
-    expect(await host.turn('add a rocket', point)).toMatchObject({ kind: 'error', revision: base, scene: [] });
-  }
-  expect(tests).not.toHaveBeenCalled();
-  respond({ parts: [part, { ...part, shape: 'cylinder', y: 0.5 }] });
-  const built = await host.turn('Please build a spinning rocket here!', point);
-  expect(built.scene).toHaveLength(2);
-  expect(built.scene[0]).toMatchObject({ group: 1, x: 7.12345, y: 2, z: 4 });
-  const body = JSON.parse(String(network.mock.calls.at(-1)![1]!.body));
-  expect(JSON.parse(body.input)).toEqual({ action: 'create', design: { object: 'rocket', effects: ['spin'] }, parts: [] });
-  expect(body.text.format).toMatchObject({ name: 'creation', strict: true, schema: { additionalProperties: false } });
-  respond({ parts: [{ ...part, y: 0 }, { ...part, shape: 'cylinder', y: -0.5 }] });
-  expect((await host.turn('make it spin')).kind).toBe('no-change');
-  expect(host.reservations).toBe(10);
-  expect(tests).toHaveBeenCalledTimes(1);
-  expect(JSON.stringify(network.mock.calls)).not.toMatch(/Please build|private-fixture|7\.12345|Jamie/i);
-  expect(git('status', '--porcelain')).toBe('');
-}, 15000);
-
 it('restores each placement through undo, restart and redo without reusing pointer state', async () => {
   const { engine, opts } = await setup();
   engine.resume();
   const other = { id: 'block', point: { x: 3, y: 1, z: -3 } };
   expect(await engine.turn("build a trampoline", { ...other, point: { ...other.point, x: 13 } })).toMatchObject({ kind: "no-change" });
-  expect(engine.reservations).toBe(0);
   expect(await engine.turn('build a trampoline', target)).toMatchObject({ pad: target.point });
   await engine.turn('remove the trampoline');
   expect(await engine.turn('build a trampoline', other)).toMatchObject({ pad: other.point });

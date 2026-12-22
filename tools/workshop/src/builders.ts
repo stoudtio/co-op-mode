@@ -1,11 +1,12 @@
-// Who builds, and what it cost. Both get the same guide and the same request.
+// Who writes the game code, and what it cost. Both get the same guide. The host picks one
+// when it starts, and neither ever takes over from the other.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { query } from '@anthropic-ai/claude-agent-sdk';
-import { buildOptions, GAME_GUIDE } from '../src/agent.ts';
+import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
+import { buildOptions, GAME_GUIDE } from './agent.ts';
 
 export interface Work {
   say: string;
@@ -14,17 +15,25 @@ export interface Work {
   tokens: { input: number; cached: number; output: number };
   models: string[];
 }
-export type Contender = (gameDir: string, text: string, signal: AbortSignal, maxUsd: number) => Promise<Work>;
+export interface Builder {
+  name: string;
+  /** The most one change may cost. Zero means it is not billed per change. */
+  maxUsd: number;
+  build: (gameDir: string, text: string, signal: AbortSignal, maxUsd: number) => Promise<Work>;
+}
 
 /** The Workshop's own agent, on its own key. */
-export function opus(apiKey: string): Contender {
-  return async (gameDir, text, signal, maxUsd) => {
+export const opus = (apiKey: string, effort?: Options['effort']): Builder => ({
+  name: 'Opus 5.6',
+  maxUsd: 1,
+  async build(gameDir, text, signal, maxUsd) {
+    signal.throwIfAborted();
     const config = mkdtempSync(join(tmpdir(), 'workshop-claude-'));
     const abortController = new AbortController();
     const abort = () => abortController.abort();
     signal.addEventListener('abort', abort, { once: true });
     try {
-      const options = buildOptions({ gameDir, apiKey, maxBudgetUsd: maxUsd });
+      const options = buildOptions({ gameDir, apiKey, effort, maxBudgetUsd: maxUsd });
       // An empty config folder, so a bad key fails instead of using someone's sign-in.
       options.env = { ...options.env, CLAUDE_CONFIG_DIR: config };
       for await (const m of query({ prompt: text, options: { ...options, abortController } })) {
@@ -45,13 +54,16 @@ export function opus(apiKey: string): Contender {
       signal.removeEventListener('abort', abort);
       rmSync(config, { recursive: true, force: true });
     }
-  };
-}
+  },
+});
 
 const ASTRA = 'gpt-6.3-astra';
-/** Astra through Codex on Jason's own ChatGPT sign-in: his development work, no API key. */
-export const astra: Contender = (gameDir, text, signal) =>
-  new Promise((resolve, reject) => {
+/** Astra through Codex on Jason's own ChatGPT sign-in: his development work, no API key. Codex keeps
+ * writes inside the game copy with no network, but unlike Opus it has a shell that can read this Mac's files. */
+export const astra: Builder = {
+  name: 'Astra 6.3',
+  maxUsd: 0,
+  build: (gameDir, text, signal) => new Promise((resolve, reject) => {
     const prompt = `${GAME_GUIDE}
 
 Work alone and quickly: skip any personal notes about delegating, reviewing or rating. Work only inside this folder, and write only to src, specs, public, index.html and ASSETS.md. Before you finish, run \`npm run typecheck\` and \`npm test\`. If anything fails, fix it.
@@ -82,4 +94,5 @@ The request: ${text}`;
       else reject(Object.assign(new Error(problem || `codex exited ${code}`), { work }));
     });
     child.stdin.end(prompt);
-  });
+  }),
+};

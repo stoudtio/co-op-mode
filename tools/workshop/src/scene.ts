@@ -18,8 +18,6 @@ export type Scene = z.infer<typeof scene>;
 const offset = z.number().min(-24).max(24);
 const relativePart = part.extend({ x: offset, y: horizontal, z: offset });
 export const proposal = z.strictObject({ parts: z.array(relativePart).min(1).max(8) });
-export const schema = z.toJSONSchema(proposal, { target: 'draft-7' });
-delete schema.$schema;
 
 const colors = {
   red: '#FF4444', blue: '#4488FF', green: '#33DD77', yellow: '#FFDD33', orange: '#FF8833',
@@ -51,7 +49,7 @@ type Design = {
 };
 type Intent = { action: 'create' | 'edit' | 'remove'; group?: number; design: Design };
 
-// Parse the entire request. Never forward unknown fragments, word sequences or numbers.
+// Practice understands only this word list. Anything else is refused whole.
 export function creation(text: string): Intent | undefined {
   if (text.length > 160 || !/^[a-zA-Z1-8 ,.!?]+$/.test(text)) return;
   const words = text.toLowerCase().replace(/[,.!?]/g, ' ').trim().split(/ +/);
@@ -104,34 +102,6 @@ export function creation(text: string): Intent | undefined {
 }
 
 export type Request = { action: 'create' | 'edit'; design: Design; parts: z.infer<typeof proposal>['parts'] };
-// This is the final data boundary, independent of the natural-language parser.
-// Parse into fresh objects. Do not serialize the caller's objects or their hooks.
-const effects = z.array(z.enum([...new Set(motion.values())])).max(6)
-  .refine(values => new Set(values).size === values.length);
-const attributes = z.strictObject({
-  color: z.enum(Object.keys(colors)).optional(),
-  direction: z.enum([...directions]).optional(),
-  size: z.enum([...sizes]).optional(),
-  effects,
-});
-export const outboundScene = z.discriminatedUnion('action', [
-  z.strictObject({
-    action: z.literal('create'),
-    design: attributes.extend({
-      object: z.enum(Object.keys(shapes)),
-      count: z.int().min(1).max(8).optional(),
-    }),
-    parts: z.array(z.never()).max(0),
-  }),
-  z.strictObject({
-    action: z.literal('edit'),
-    design: attributes,
-    parts: proposal.shape.parts.refine(parts => {
-      const first = parts[0];
-      return first?.x === 0 && first.y === 0 && first.z === 0;
-    }),
-  }),
-]);
 
 type Point = { x: number; y: number; z: number };
 
@@ -146,7 +116,6 @@ export function plan(intent: Intent, current: Scene, point?: Point) {
   if (adding && rest.length + (intent.design.count ?? 1) > 24) return;
   if (intent.action === 'remove') return { removed: rest };
 
-  // Only relative offsets leave the game. Re-anchor the response locally.
   const origin = adding ? point ?? { x: 0, y: 0, z: 0 } : selected[0]!;
   const request: Request = {
     action: intent.action, design: intent.design,
@@ -166,7 +135,7 @@ export function plan(intent: Intent, current: Scene, point?: Point) {
   return { request, apply };
 }
 
-// Offline rehearsals use stand-ins for composite nouns. Live composition is Astra's job.
+// Practice runs without AI: simple shapes stand in for things like rockets.
 export function rehearsal({ parts, design }: Request) {
   const seeds = parts.length ? parts : Array.from({ length: design.count ?? 1 }, (_, i) => ({
     shape: shapes[design.object!], color: colors.blue, x: i * 1.5, y: 0.5, z: 0,
