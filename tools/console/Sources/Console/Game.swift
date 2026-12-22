@@ -15,7 +15,22 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
   private(set) var build: Build?
   private var query = ""
   private var started: (() -> Void)?
+  private var resumed: String?
+  private var repairs = [Date]()
+  private var repairing = false
   private static let events = """
+    const broken = () => window.webkit.messageHandlers.spark.postMessage({name:'spark-graphics',detail:{}})
+    const getContext = HTMLCanvasElement.prototype.getContext, watched = new WeakSet()
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      const gl = getContext.call(this, kind, ...rest)
+      if (!gl || !String(kind).includes('webgl')) return gl
+      if (gl.isContextLost()) broken()
+      else if (!watched.has(this)) {
+        watched.add(this)
+        this.addEventListener('webglcontextlost', () => setTimeout(() => this.isConnected && gl.isContextLost() && broken(), 2000))
+      }
+      return gl
+    }
     const ready = live => window.webkit.messageHandlers.spark.postMessage({name:'spark-ready',detail:{live}})
     window.addEventListener('load', () => ready(false))
     window.addEventListener('spark-ready', () => ready(true))
@@ -41,6 +56,7 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
   private func load(resume: String?) {
     guard let web else { return }
     ready = false
+    resumed = resume
     let scripts = web.configuration.userContentController
     scripts.removeAllUserScripts()
     for source in [resume.map { "window.__resume = " + $0 }, Self.events].compactMap({ $0 }) {
@@ -57,20 +73,29 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
   /// Swap in another build with the player where they were. Waits, reporting false, while
   /// someone is typing or talking. A game that has stopped answering is replaced anyway.
   func swap(to next: Build?, started: @escaping () -> Void, done: @escaping (Bool) -> Void) {
-    guard let web else { build = next; return done(true) }
+    guard web != nil else { build = next; return done(true) }
+    look { [weak self] busy, player in
+      guard let self else { return }
+      if busy { return done(false) }
+      self.build = next
+      self.started = started
+      self.load(resume: player)
+      done(true)
+    }
+  }
+
+  /// Whether someone is typing or talking, and where the player is. Answers within two seconds.
+  private func look(_ done: @escaping (Bool, String?) -> Void) {
+    guard let web else { return done(false, nil) }
     var answered = false
-    let go = { [weak self] (state: [String: Any]?) in
-      guard let self, !answered else { return }
+    let go = { (state: [String: Any]?) in
+      guard !answered else { return }
       answered = true
-      if state?["busy"] as? Bool == true { return done(false) }
       // Not-a-number positions can't be written as JSON. Start fresh instead.
       let player = (state?["player"] as? [String: Any]).flatMap {
         JSONSerialization.isValidJSONObject($0) ? try? JSONSerialization.data(withJSONObject: $0) : nil
       }
-      self.build = next
-      self.started = started
-      self.load(resume: player.map { String(decoding: $0, as: UTF8.self) })
-      done(true)
+      done(state?["busy"] as? Bool == true, player.map { String(decoding: $0, as: UTF8.self) })
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { go(nil) }
     web.callAsyncJavaScript("""
@@ -79,6 +104,33 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
       const {position, facing, discovered, companion} = window.__game?.state ?? {};
       return {busy: !!typing || talking, player: position ? {position: {x: position.x, y: position.y, z: position.z}, facing, discovered: !!discovered, companion: companion || ''} : null};
       """, arguments: [:], in: nil, in: .page) { result in go((try? result.get()) as? [String: Any]) }
+  }
+
+  /// WebKit draws the game in a separate process. WebKit has no public name for it.
+  var graphics: pid_t? {
+    let name = "_gpuProcessIdentifier"
+    guard let pool = web?.configuration.processPool, pool.responds(to: Selector((name))),
+      let pid = (pool.value(forKey: name) as? NSNumber)?.int32Value, pid > 1 else { return nil }
+    return pid
+  }
+
+  /// After the graphics chip hangs, that process gives every page a dead context, and reloading
+  /// or a new view doesn't help. End it, so WebKit starts a new one, and put the player back.
+  private func repair() {
+    repairs.removeAll { Date().timeIntervalSince($0) > 60 }
+    guard !repairing, repairs.count < 3 else { return }
+    repairing = true
+    repairs.append(Date())
+    look { [weak self] _, player in
+      guard let self else { return }
+      if let player { self.resumed = player }
+      if let pid = self.graphics { kill(pid, SIGKILL) }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+        guard let self else { return }
+        self.repairing = false
+        self.load(resume: self.resumed)
+      }
+    }
   }
 
   func webView(
@@ -136,6 +188,8 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
         started?()
         started = nil
       }
+    } else if name == "spark-graphics" {
+      repair()
     } else {
       event(name, detail)
     }

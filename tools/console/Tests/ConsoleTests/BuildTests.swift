@@ -115,6 +115,38 @@ final class BuildTests: XCTestCase {
     withExtendedLifetime((web, game)) {}
   }
 
+  /// The game must come back by itself, with the player in the same place, when graphics die.
+  @MainActor func testDeadGraphicsAreRestartedInPlace() throws {
+    _ = NSApplication.shared
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("../../games/iron-foundry/dist-console").standardizedFileURL
+    let game = Game(root: url)
+    let web = game.make(reveal: false)
+    web.frame = NSRect(x: 0, y: 0, width: 900, height: 540)
+    func until(_ script: String, _ what: String) {
+      let met = expectation(description: what)
+      let end = Date().addingTimeInterval(20)
+      func probe() {
+        web.evaluateJavaScript("!!(\(script))") { value, _ in
+          if value as? Bool == true { met.fulfill() }
+          else if Date() < end { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { probe() } }
+        }
+      }
+      probe()
+      wait(for: [met], timeout: 22)
+    }
+    until("window.__game?.previewFrame && Object.assign(window.__game.state.position, {x: -4, z: 5}) && (window.old = true)", "playing")
+    let before = try XCTUnwrap(game.graphics)
+    until("document.querySelector('#app canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext() === undefined", "graphics die")
+    until("!window.old && window.__game?.previewFrame && window.__game.state.position.x === -4 && window.__game.state.position.z === 5", "back in the same place")
+    let drawn = expectation(description: "drawing again")
+    game.canvasFrame { XCTAssertNotNil($0); drawn.fulfill() }
+    wait(for: [drawn], timeout: 15)
+    XCTAssertNotEqual(game.graphics, before)
+    withExtendedLifetime((web, game)) {}
+  }
+
   func testOnlyDeliberateInputCountsAndEachIsUsedOnce() throws {
     var gesture = Gesture()
     XCTAssertFalse(gesture.take(.request, 5))
