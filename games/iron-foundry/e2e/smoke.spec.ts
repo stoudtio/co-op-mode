@@ -35,3 +35,21 @@ test('the built game renders the foundry with WebGL', async ({ page }) => {
   await expect.poll(() => tick(page), { timeout: 15000 }).toBeGreaterThan(30);
   expect(errors).toEqual([]);
 });
+
+test('the game starts even when the first graphics contexts arrive already lost', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    let lose = 2;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const context = Reflect.apply(real, this, args);
+      if (args[0] === 'webgl2' && lose > 0 && !context.isContextLost()) {
+        lose--;
+        context.getExtension('WEBGL_lose_context').loseContext();
+      }
+      return context;
+    } as typeof real;
+  });
+  await page.goto(PREVIEW);
+  await expect.poll(() => tick(page), { timeout: 15000 }).toBeGreaterThan(10);
+  await expect(page.locator('#app canvas')).toHaveCount(1);
+});

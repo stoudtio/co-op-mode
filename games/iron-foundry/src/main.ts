@@ -5,7 +5,7 @@ import { step } from './game/step';
 import { FIXED_DT, MAX_FRAME_DT } from './game/tuning';
 import type { GameState } from './game/types';
 import { createKeyboard } from './input/keyboard';
-import { createView, type View } from './render/scene';
+import { createRenderer, createView, type View } from './render/scene';
 
 import { hud } from './input/hud';
 import { workshop } from './input/workshop';
@@ -47,7 +47,7 @@ async function start() {
   const keyboard = createKeyboard();
   const container = document.getElementById('app');
   if (!container) throw new Error('#app is missing from index.html');
-  const view: View | null = headless ? null : createView(container, level, practice);
+  const view: View | null = headless ? null : createView(await createRenderer(), container, level, practice);
 
   const controls = view ? hud(container, state, practice) : null;
   const controller = new AbortController();

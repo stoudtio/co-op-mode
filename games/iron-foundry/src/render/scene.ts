@@ -7,8 +7,24 @@ import { world } from './world';
 
 export type Aim = { id: string; point: Vec3 };
 export type View = ReturnType<typeof createView>;
-export function createView(container: HTMLElement, level: Level, practice: boolean) {
-  const renderer = new T.WebGLRenderer({ antialias: true });
+
+/**
+ * A new graphics context can arrive already lost while the browser restarts its
+ * graphics process, and Three.js then throws. Ask again instead of staying blank.
+ */
+export async function createRenderer(tries = 40) {
+  for (;;) {
+    const canvas = document.createElement('canvas');
+    try {
+      return new T.WebGLRenderer({ canvas, antialias: true });
+    } catch (error) {
+      if (--tries < 1 || !canvas.getContext('webgl2')?.isContextLost()) throw error;
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
+}
+
+export function createView(renderer: T.WebGLRenderer, container: HTMLElement, level: Level, practice: boolean) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   container.appendChild(renderer.domElement);
   const scene = new T.Scene(),
