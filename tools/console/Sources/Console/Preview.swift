@@ -13,6 +13,8 @@ final class GamePreview: ObservableObject {
   private var generation = 0
   private var timer: Timer?
   private var pendingSince: TimeInterval?
+  // Drawing the first frame can be slow on an old Mac. The reply clock starts at send.
+  private var patience: TimeInterval = 0
   private var received: TimeInterval = 0
   private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -38,13 +40,16 @@ final class GamePreview: ObservableObject {
     let pulse = Timer(timeInterval: 0.25, repeats: true) { [weak self, weak link, weak game] _ in
       guard let self, let link, let game, self.sharing, self.generation == epoch else { return }
       if let since = self.pendingSince {
-        if self.now - since > 3 { self.stop(link) }
+        if self.now - since > self.patience { self.stop(link) }
         return
       }
       self.pendingSince = self.now
+      self.patience = 10
       game.canvasFrame { [weak self, weak link] frame in
         guard let self, let link, self.generation == epoch, self.sharing, link.online else { return }
         guard let frame else { self.pendingSince = nil; return }
+        self.pendingSince = self.now
+        self.patience = 3
         link.send(frame)
       }
     }

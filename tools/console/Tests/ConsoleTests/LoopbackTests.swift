@@ -37,6 +37,22 @@ final class LoopbackTests: XCTestCase {
         .appendingPathComponent("../../games/iron-foundry/dist-console").standardizedFileURL
       let game = Game(root: bundle)
       let web = first ? nil : game.make(reveal: false)
+      // A cold WebGL start can take seconds on an old Mac. Hold the first frame
+      // past the three-second reply limit: sharing must wait, not switch off.
+      web?.configuration.userContentController.addUserScript(WKUserScript(source: """
+        const wrap = setInterval(() => {
+          const draw = window.__game?.previewFrame;
+          if (!draw) return;
+          clearInterval(wrap);
+          let cold = true;
+          window.__game.previewFrame = () => {
+            const start = performance.now();
+            while (cold && performance.now() - start < 3500);
+            cold = false;
+            return draw();
+          };
+        }, 0);
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
       web?.frame = NSRect(x: 0, y: 0, width: 900, height: 540)
       var count = 0
       client.onChange = { [weak client] online in
@@ -73,7 +89,7 @@ final class LoopbackTests: XCTestCase {
         }
       }
       listener.start(queue: .main)
-      withExtendedLifetime((approval,web)) { wait(for: [received], timeout: 15) }
+      withExtendedLifetime((approval,web)) { wait(for: [received], timeout: 40) }
       XCTAssertTrue(host.online && client.online)
       if !first {
         host.revoke()
