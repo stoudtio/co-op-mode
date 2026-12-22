@@ -30,14 +30,18 @@ export async function serve(root: string, port = 0, headers: Record<string, stri
 async function play<T>(build: string, gameDir: string, use: (page: any) => Promise<T>, signal?: AbortSignal): Promise<{ errors: string[]; seen: T }> {
   const { chromium } = createRequire(join(gameDir, 'package.json'))('@playwright/test');
   const site = await serve(build, 0, { 'content-security-policy': POLICY });
-  const browser = await chromium.launch({ chromiumSandbox: true, args: ['--use-angle=metal', '--enable-gpu'] });
+  // A proxy that isn't there, so nothing but this build can be reached, whatever the page tries.
+  const browser = await chromium.launch({ chromiumSandbox: true, proxy: { server: 'http://127.0.0.1:9', bypass: '<-loopback>,' + new URL(site.url).host },
+    args: ['--use-angle=metal', '--enable-gpu', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] });
   const stop = () => void browser.close();
   signal?.addEventListener('abort', stop, { once: true });
   const errors = new Set<string>();
   try {
     signal?.throwIfAborted();
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    await page.route('**/*', (route: { request(): { url(): string }; abort(): unknown; continue(): unknown }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    context.on('page', (extra: { close(): Promise<void> }) => { errors.add('Tried to open another window'); void extra.close(); });
+    await context.route('**/*', (route: { request(): { url(): string }; abort(): unknown; continue(): unknown }) => {
       const url = route.request().url();
       if (url.startsWith(site.url) || url.startsWith('blob:') || url.startsWith('data:')) return route.continue();
       errors.add('Tried to load ' + new URL(url).host);

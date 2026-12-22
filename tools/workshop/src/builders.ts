@@ -1,7 +1,7 @@
 // Who writes the game code, and what it cost. Both get the same guide. The host picks one
 // when it starts, and neither ever takes over from the other.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -58,8 +58,17 @@ export const opus = (apiKey: string, effort?: Options['effort']): Builder => ({
 });
 
 const ASTRA = 'gpt-6.3-astra';
-/** Astra through Codex on Jason's own ChatGPT sign-in: his development work, no API key. Codex keeps
- * writes inside the game copy with no network, but unlike Opus it has a shell that can read this Mac's files. */
+/** A Codex permission profile: system files, Node and Codex's own program to read, the game copy to write, nothing else. */
+export function codex(path = process.env['PATH'] ?? ''): { program: string; limits: string[] } {
+  const link = path.split(':').map((dir) => join(dir, 'codex')).find((file) => existsSync(file));
+  if (!link) throw new Error('Codex is not installed');
+  // Started by its real path, because Codex starts itself again inside the sandbox.
+  const program = realpathSync(link);
+  const readable = ['/opt/homebrew', '/usr/local', program].map((p) => `${JSON.stringify(p)}="read"`).join(',');
+  return { program, limits: ['-c', 'default_permissions="game"', '-c', `permissions.game.filesystem={":minimal"="read",${readable},":workspace_roots"={"."="write"}}`] };
+}
+/** Astra through Codex on Jason's own ChatGPT sign-in: his development work, no API key. Its shell gets
+ * no network, and can read or write nothing of Jason's except the game copy. */
 export const astra: Builder = {
   name: 'Astra 6.3',
   maxUsd: 0,
@@ -69,8 +78,9 @@ export const astra: Builder = {
 Work alone and quickly: skip any personal notes about delegating, reviewing or rating. Work only inside this folder, and write only to src, specs, public, index.html and ASSETS.md. Before you finish, run \`npm run typecheck\` and \`npm test\`. If anything fails, fix it.
 
 The request: ${text}`;
-    const child = spawn('codex', ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents', '--skip-git-repo-check',
-      '-m', ASTRA, '-c', 'model_reasoning_effort="medium"', '-s', 'workspace-write', '-C', gameDir, '-'],
+    const { program, limits } = codex();
+    const child = spawn(program, ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--no-subagents', '--skip-git-repo-check',
+      '-m', ASTRA, '-c', 'model_reasoning_effort="medium"', ...limits, '-C', gameDir, '-'],
     { stdio: ['pipe', 'pipe', 'pipe'], signal, env: { PATH: process.env['PATH'], HOME: process.env['HOME'], TMPDIR: process.env['TMPDIR'] } });
     const work: Work = { say: '', usd: 0, tokens: { input: 0, cached: 0, output: 0 }, models: [ASTRA] };
     let problem = '';

@@ -27,8 +27,10 @@ final class RoomTests: XCTestCase {
     }
     let builds = [try pack("first"), try pack("second")]
     var current = 0
+    var requests = 0
     let post: Bridge.Post = { message, done in
       if message.kind == .request {
+        requests += 1
         let body = try! JSONSerialization.jsonObject(with: message.data) as! [String: Any]
         current = body["text"] as? String == "undo" ? 0 : 1
       }
@@ -77,8 +79,17 @@ final class RoomTests: XCTestCase {
     console.submit("a second build", target: nil)
     until("document.body?.dataset.build === 'second' && window.said.join() === 'Ready 1!'", "new build plays, then says so")
     until("window.__game.state.position.x === 3", "same place")
-    console.submit("undo", target: nil)
+    console.hear("Build something for a real name")
+    XCTAssertEqual(console.note, "Type that one. Speech stays on this Mac.")
+    // The page can't ask by itself. One click allows one request.
+    let ask = "window.dispatchEvent(new CustomEvent('spark-request', {detail: {text: 'undo'}})) && window.dispatchEvent(new CustomEvent('spark-request', {detail: {text: 'undo'}}))"
+    until(ask, "the page asks on its own")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(requests, 1)
+    console.gesture.note()
+    until(ask, "the page asks after a click")
     until("document.body?.dataset.build === 'first' && window.said.join() === 'Ready 0!' && window.__game.state.position.x === 3", "undo")
+    XCTAssertEqual(requests, 2)
     XCTAssertEqual(BuildReceiver(reveal: false, directory: directory).saved()?.id, Build.hash(builds[0]))
     withExtendedLifetime((approval, web)) {}
   }

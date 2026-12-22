@@ -22,6 +22,7 @@ final class Room: ObservableObject {
   private var arrived: Build?
   private var swapping = false
   private var answer: Reply?
+  var gesture = Gesture()
   private var monitor: Any?
   private var timer: Timer?
   private var target: Any?
@@ -60,8 +61,10 @@ final class Room: ObservableObject {
 
   func connect() {
     guard monitor == nil else { return }
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp]) { [weak self] event in
       guard let self else { return event }
+      if Gesture.counts(event) { self.gesture.note() }
+      guard event.type == .keyDown || event.type == .keyUp else { return event }
       if event.keyCode == 100 && !self.host {  // F8
         if !event.isARepeat {
           if event.type == .keyDown { self.target = nil }
@@ -83,8 +86,7 @@ final class Room: ObservableObject {
       if self.bench {
         self.benchmark.score(text, milliseconds: elapsed)
       } else if let text, self.enabled && self.link.online {
-        self.game.dispatch("spark-transcript", ["text": text])
-        self.submit(text, target: self.target)
+        self.hear(text)
       } else {
         self.note = "Try again"
       }
@@ -99,11 +101,11 @@ final class Room: ObservableObject {
     }
     game.event = { [weak self] name, detail in
       guard let self else { return }
-      if name == "spark-mic", let held = detail["held"] as? Bool {
+      if name == "spark-mic", let held = detail["held"] as? Bool, !held || self.gesture.take() {
         if held { self.target = self.versioned(detail["target"]) }
         self.mic(held)
       }
-      if name == "spark-request", let text = detail["text"] as? String {
+      if name == "spark-request", let text = detail["text"] as? String, self.gesture.take() {
         self.submit(text, target: self.versioned(detail["target"]))
       }
     }
@@ -165,6 +167,18 @@ final class Room: ObservableObject {
     }
     RunLoop.main.add(pulse, forMode: .common)
     timer = pulse
+  }
+
+  /// Practice acts on speech. A live builder is outside this Mac, so only undo, redo and cancel
+  /// go through by voice. Anything else has to be typed by the operator.
+  func hear(_ text: String) {
+    let words = text.lowercased().trimmingCharacters(in: CharacterSet.letters.inverted)
+    if spending != nil && !["undo", "undo that", "redo", "redo that", "cancel", "pause"].contains(words) {
+      note = "Type that one. Speech stays on this Mac."
+      return
+    }
+    game.dispatch("spark-transcript", ["text": text])
+    submit(text, target: target)
   }
 
   func submit(_ text: String, target: Any?) {

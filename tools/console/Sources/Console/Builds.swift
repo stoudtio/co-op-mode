@@ -1,5 +1,5 @@
+import AppKit
 import CryptoKit
-import Foundation
 
 /// A finished game, named by its own hash (tools/workshop/src/bundle.ts packs it).
 struct Build {
@@ -111,6 +111,24 @@ final class BuildReceiver {
     return build
   }
   func reset() { id = nil; data = Data() }
+}
+
+/// Game code is written by the AI, so it can't be trusted to say that a person asked for something.
+/// Each request or microphone hold from the page needs its own fresh click, Return or V key.
+struct Gesture {
+  private var last: TimeInterval?
+  mutating func note(_ now: TimeInterval = ProcessInfo.processInfo.systemUptime) { last = now }
+  mutating func take(_ now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+    defer { last = nil }
+    return last.map { now - $0 < 1 } ?? false
+  }
+  static func counts(_ event: NSEvent) -> Bool {
+    switch event.type {
+    case .leftMouseDown, .leftMouseUp: return true
+    case .keyDown: return !event.isARepeat && [36, 76, 9].contains(event.keyCode)  // Return, Enter, V
+    default: return false
+    }
+  }
 }
 
 struct Spending: Codable {

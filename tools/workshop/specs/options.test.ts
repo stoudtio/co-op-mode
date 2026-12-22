@@ -1,5 +1,9 @@
+import { symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildOptions } from '../src/agent.ts';
+import { codex } from '../src/builders.ts';
+import { tmp } from './helpers.ts';
 
 describe('agent lock-down', () => {
   process.env['ANTHROPIC_API_KEY'] = 'jasons-own-key';
@@ -28,4 +32,19 @@ describe('agent lock-down', () => {
     expect(o.maxBudgetUsd).toBeGreaterThan(0);
     expect(o.model).toBe('claude-opus-5-6');
   });
+});
+
+it('keeps the backup out of everything but the game copy and off the network', () => {
+  const dir = tmp('codex-');
+  writeFileSync(join(dir, 'real'), '');
+  symlinkSync('real', join(dir, 'codex'));
+  const { program, limits } = codex('/nowhere:' + dir);
+  const profile = limits.join(' ');
+  expect(limits).toContain('default_permissions="game"');
+  expect(program).toBe(join(dir, 'real'));
+  expect(profile).toContain(`"${dir}/real"="read"`);
+  expect(profile).toContain('":workspace_roots"={"."="write"}');
+  expect(profile.match(/"write"/g)).toHaveLength(1);
+  expect(profile).not.toMatch(/Users|":root"|network|danger/);
+  expect(() => codex('/nowhere')).toThrow('not installed');
 });
