@@ -1,6 +1,6 @@
 // A page for judging by eye. Names stay hidden until every pair has a verdict.
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { requests } from './requests.ts';
 import type { Result } from './run.ts';
@@ -12,13 +12,26 @@ export function order(id: string, names: string[]): string[] {
   return flip ? sorted.reverse() : sorted;
 }
 
+/** Neutral links, so the address bar and image names do not give the builder away. */
+function neutral(out: string, r: Result, side: string) {
+  const link = (name: string, target: string) => {
+    if (!existsSync(join(out, name))) symlinkSync(join('..', target), join(out, name));
+    return name;
+  };
+  mkdirSync(join(out, 'pairs'), { recursive: true });
+  return {
+    shot: link(`pairs/${r.id}-${side}.png`, `shots/${r.who}-${r.id}-2.png`),
+    play: link(`pairs/${r.id}-${side}`, `builds/${r.who}/${r.id}`) + '/index.html?training&workshop',
+  };
+}
+
 export function gallery(out: string, results: Result[]) {
   const names = [...new Set(results.map((r) => r.who))];
   const pairs = requests.map((q) => ({
     id: q.id, text: q.text, want: q.want,
     sides: order(q.id, names).map((who) => results.find((r) => r.who === who && r.id === q.id))
       .filter((r) => r !== undefined)
-      .map((r) => ({ who: r.who, ok: r.ok, problem: r.problem, seconds: r.playableIn, usd: r.work?.usd ?? 0, shot: r.look ? `shots/${r.who}-${r.id}-2.png` : null, play: r.look ? `builds/${r.who}/${r.id}/index.html?training&workshop` : null })),
+      .map((r, i) => ({ who: r.who, ok: r.ok, problem: r.problem, seconds: r.playableIn, usd: r.work?.usd ?? 0, ...(r.look && names.length > 1 ? neutral(out, r, 'ab'[i]!) : { shot: null, play: null }) })),
   })).filter((p) => p.sides.length);
   const data = JSON.stringify(pairs).replaceAll('<', '\\u003c');
   writeFileSync(join(out, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
