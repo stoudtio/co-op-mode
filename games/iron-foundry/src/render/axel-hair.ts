@@ -5,22 +5,23 @@ type Point = [number, number, number];
 const vector = (p: Point) => new T.Vector3(...p);
 
 // Sweep lenticular locks along cubic curves. The broad axis follows the scalp,
-// with a warm valley on either side and a narrow band of reflected light.
+// with the light and shadow painted into the vertices once at construction.
 export function hair(head: T.Object3D) {
   const uv: number[] = [],
     positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const root = new T.Color(0x682209),
-    amber = new T.Color(0xb4510c),
-    gold = new T.Color(0xffbf40),
-    sun = new T.Color(0xfff5b4);
+  const root = new T.Color(0x70290f),
+    amber = new T.Color(0xc2681e),
+    gold = new T.Color(0xffbf4b),
+    sun = new T.Color(0xffed98);
   const color = new T.Color();
   function lock(normal: Point, w: number, h: number, a: Point, b: Point, c: Point, d: Point) {
     const path = new T.CubicBezierCurve3(vector(a), vector(b), vector(c), vector(d));
     const start = positions.length / 3;
-    const steps = 17,
-      sides = 20;
+    const steps = 16,
+      sides = 18;
+    const phase = d[0] * 0.047 + d[1] * 0.073 + d[2] * 0.025;
     const guide = vector(normal).normalize();
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
@@ -28,8 +29,13 @@ export function hair(head: T.Object3D) {
         tangent = path.getTangent(t);
       const across = guide.clone().cross(tangent).normalize();
       const out = tangent.cross(across);
-      const radius = (0.27 + 0.84 * Math.sin(Math.PI * t) ** 0.9) * (1 - t ** 3) + 0.015;
-      const light = T.MathUtils.clamp(0.55 + (p.y - 160) / 260 + 0.15 * out.y, 0.18, 1);
+      // Carry some width around the bend before curling into a fine tip.
+      const radius = (0.26 + 0.81 * Math.sin(Math.PI * t) ** 0.82) * (1 - t ** 4) + 0.022;
+      const light = T.MathUtils.clamp((p.y - 135) / 150 + 0.22 * out.y - 0.15 * out.x, -0.5, 1);
+      const bend = Math.sin(phase + 4 * t);
+      const center = 0.48 + 0.11 * Math.cos(phase);
+      const wash = Math.exp(-(((t - center) / 0.32) ** 2));
+      const rootShadow = 0.22 * (1 - T.MathUtils.smoothstep(t, 0, 0.4));
       for (let j = 0; j < sides; j++) {
         const angle = (j * 2 * Math.PI) / sides;
         const u = Math.sin(angle),
@@ -40,13 +46,13 @@ export function hair(head: T.Object3D) {
           .addScaledVector(out, h * v * radius);
         positions.push(pos.x, pos.y, pos.z);
         uv.push(u, t);
-        const gloss = Math.exp(-(((u + 0.23 + 0.15 * Math.cos(t * 6)) / 0.27) ** 2));
-        const streak = 0.055 * Math.sin(7 * angle + t * 4);
+        // Offset the honey-colored wash across each lock so neighboring
+        // highlights meet in patches instead of tracing parallel stripes.
+        const stroke = Math.max(0, 1 - ((u + 0.14 + 0.21 * bend) / 0.81) ** 2);
+        const body = Math.abs(v) ** 0.8;
         const tone = T.MathUtils.clamp(
-          (0.05 + 0.69 * Math.abs(v) ** 1.3 + gloss * 0.33 + streak) *
-            (0.5 + 0.66 * light) *
-            (0.4 + 0.6 * Math.min(1, t * 3)) +
-            0.11 * t * t,
+          0.21 + body * (0.46 + 0.11 * light + 0.18 * wash * stroke) +
+            0.024 * Math.sin(5 * angle + bend) + 0.09 * t ** 3 - rootShadow,
           0,
           1,
         );
@@ -76,24 +82,25 @@ export function hair(head: T.Object3D) {
       -r * Math.cos(angle) - 9,
     ];
     const side = Math.abs(a) / 1.45;
-    const end = 12 + side ** 3 * 86 + (i % 2) * 9;
+    const wave = Math.sin(2.4 * i + 0.6);
+    const end = 18 + side ** 3 * 82 + wave * 10;
     lock(
       point(a, 0, 100),
-      23,
+      25 + 3 * wave,
       17,
-      point(a, 159, 88),
-      point(a, 100, 122),
-      point(a - 0.08, end + 26, 125),
-      point(a + 0.05, end, 94 + side * 22),
+      point(a - 0.24, 159, 88),
+      point(a - 0.12, 100, 123),
+      point(a + 0.16, end + 29, 127),
+      point(a + 0.08 + 0.09 * wave, end, 96 + side * 22),
     );
     lock(
       point(a, 0, 100),
-      28,
+      32 - 4 * wave,
       21,
-      point(a + 0.56, 223, 60),
-      point(a + 0.32, 187, 129),
-      point(a - 0.06, 95 + side * 55, 138),
-      point(a - 0.23, 69 + side * 42 + 12 * Math.cos(3 * i), 129),
+      point(a + 0.66, 223, 60),
+      point(a + 0.38, 187, 137),
+      point(a - 0.03, 87 + side * 55, 134),
+      point(a - 0.31 + 0.07 * wave, 67 + side * 42 - 14 * wave, 129 + 9 * wave),
     );
   }
   for (let i = -4; i <= 4; i++) {
@@ -102,27 +109,27 @@ export function hair(head: T.Object3D) {
       z = -Math.cos(a);
     lock(
       [x, 0.65, z],
-      29,
-      22,
+      34 + 4 * Math.cos(2 * i),
+      23,
       [52, 217, 39],
-      [x * 74 + 38, 284, z * 96],
-      [x * 122 - 6, 204, z * 146],
-      [x * 135 - 21, 146 + 19 * Math.sin(i * 2), z * 139],
+      [x * 74 + 42, 289, z * 96],
+      [x * 122 - 26, 193, z * 149],
+      [x * 132 - 12, 136 + 21 * Math.sin(i * 2), z * 145 + 8 * Math.cos(i * 2)],
     );
   }
 
   const front: Point = [0, 0, 1],
-    part: Point = [68, 195, 86];
+    part: Point = [62, 194, 86];
   // Crown flicks, long sweep across the part and the folded-back ends.
-  lock(front, 25, 21, part, [69, 247, 61], [48, 268, 24], [22, 282, 64]);
-  lock(front, 18, 14, part, [96, 242, 65], [86, 260, 25], [81, 271, 50]);
-  lock(front, 15, 13, part, [88, 218, 76], [118, 248, 39], [110, 259, 33]);
-  lock(front, 16, 12, part, [96, 233, 48], [125, 222, 26], [135, 204, 21]);
-  lock(front, 34, 29, part, [4, 296, 28], [-68, 200, 73], [-92, 277, 71]);
-  lock(front, 37, 24, part, [-9, 267, 80], [-78, 170, 54], [-142, 234, 63]);
-  lock(front, 32, 26, [15, 216, 54], [-82, 241, 59], [-106, 147, 44], [-157, 192, 34]);
-  lock(front, 25, 16, [3, 213, 76], [-76, 209, 90], [-96, 146, 58], [-151, 178, 48]);
-  lock(front, 25, 17, part, [-5, 258, 112], [-54, 181, 114], [-95, 200, 113]);
+  lock(front, 23, 19, part, [58, 248, 78], [42, 263, 41], [6, 282, 57]);
+  lock(front, 16, 14, part, [89, 236, 69], [84, 262, 31], [65, 275, 48]);
+  lock(front, 14, 12, part, [90, 214, 76], [114, 236, 46], [108, 264, 36]);
+  lock(front, 15, 12, part, [96, 230, 48], [122, 218, 26], [134, 200, 21]);
+  lock(front, 33, 26, part, [9, 295, 45], [-58, 192, 94], [-89, 274, 82]);
+  lock(front, 39, 25, part, [-15, 271, 75], [-71, 163, 62], [-142, 231, 61]);
+  lock(front, 33, 25, [15, 216, 54], [-81, 238, 59], [-101, 144, 44], [-157, 192, 34]);
+  lock(front, 27, 17, [3, 213, 76], [-67, 209, 94], [-100, 139, 61], [-151, 180, 48]);
+  lock(front, 24, 18, part, [4, 256, 116], [-56, 174, 118], [-111, 204, 106]);
   for (const side of [-1, 1]) {
     const guide: Point = [side * 0.65, 0, 1];
     lock(
@@ -162,20 +169,21 @@ export function hair(head: T.Object3D) {
       [side * 145, 129, 23],
     );
   }
-  lock(front, 24, 18, [-72, 178, 55], [-111, 164, 62], [-94, 91, 45], [-126, 85, 39]);
+  lock(front, 26, 18, [-72, 178, 55], [-110, 164, 62], [-90, 100, 45], [-135, 86, 39]);
   lock(front, 13, 11, part, [105, 225, 80], [132, 208, 48], [140, 198, 45]);
   lock(front, 22, 16, part, [123, 230, 62], [117, 157, 53], [151, 172, 46]);
-  lock(front, 24, 20, part, [121, 198, 94], [102, 108, 59], [152, 116, 40]);
+  lock(front, 28, 20, part, [119, 200, 94], [97, 99, 59], [154, 121, 40]);
   lock(front, 15, 12, part, [105, 172, 85], [109, 90, 60], [140, 84, 53]);
   lock(front, 13, 12, [75, 169, 77], [100, 135, 72], [100, 98, 64], [79, 76, 66]);
-  // Fringe. Keep the eyes clear and let two loose strands cross the brows.
-  lock(front, 14, 13, part, [27, 193, 106], [11, 163, 105], [10, 134, 111]);
-  lock(front, 22, 20, part, [-5, 228, 104], [-73, 178, 102], [-91, 123, 82]);
-  lock(front, 24, 17, part, [-16, 220, 115], [-76, 162, 98], [-64, 105, 91]);
-  lock(front, 18, 16, part, [13, 216, 123], [-49, 169, 117], [-41, 106, 109]);
-  lock(front, 15, 13, part, [34, 194, 124], [-9, 173, 125], [-7, 115, 120]);
-  lock(front, 11, 11, part, [74, 174, 103], [63, 144, 109], [65, 115, 103]);
-  lock(front, 11, 10, part, [58, 182, 111], [55, 149, 118], [47, 110, 114]);
+  // Fan the fringe away from the inner brows, with a shorter strand
+  // tucked behind the long sweep at the center of the forehead.
+  lock(front, 11, 10, part, [39, 178, 107], [24, 151, 108], [7, 135, 109]);
+  lock(front, 26, 19, part, [-9, 239, 102], [-77, 173, 97], [-89, 130, 82]);
+  lock(front, 27, 19, part, [-23, 227, 113], [-80, 155, 103], [-62, 111, 93]);
+  lock(front, 21, 16, part, [7, 222, 123], [-58, 165, 118], [-40, 115, 107]);
+  lock(front, 16, 13, part, [26, 198, 122], [-17, 169, 122], [-8, 120, 115]);
+  lock(front, 12, 10, part, [84, 175, 101], [74, 142, 105], [69, 119, 96]);
+  lock(front, 13, 11, part, [58, 181, 111], [70, 145, 119], [48, 116, 110]);
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
