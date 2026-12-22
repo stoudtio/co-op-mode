@@ -34,6 +34,7 @@ The game:
 - ${PLACE[room]} Forward is -Z. Unless told otherwise, put new things within view of the start and off Axel's starting spot.
 - GameState is plain data and survives hot reloads. A running game may not have a field you add, so give it a default where it is read.
 - Build everything from code: shapes, materials and particles. No asset files, downloads, new packages or network calls. Dispose of what you create when the view is disposed.
+- When filming, a camera picture covers the bottom left corner of the screen, up to a quarter of its width and height. Put new counters, bars and labels at the top, in the middle.
 - It runs on an old MacBook. Reuse geometry and materials, and keep particles in the low hundreds.
 
 Safety:
