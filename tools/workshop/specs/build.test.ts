@@ -158,6 +158,20 @@ it('passes on an answer when nothing changed, and can remove files', async () =>
   expect(existsSync(join(gameDir, 'src/tuning.ts'))).toBe(false);
 });
 
+it('lets the operator change the limit while running, and today\'s spending still counts', () => {
+  const dir = tmp('ledger-');
+  dirs.push(dir);
+  const m = meter(dir, 1);
+  expect(m.reserve(1)).toBeDefined();
+  expect(m.reserve(1)).toBeUndefined();
+  m.allow(2);
+  expect(m.limitUsd).toBe(2);
+  expect(m.reserve(1)).toBeDefined();
+  expect(m.reserve(1)).toBeUndefined();
+  for (const bad of [0, -1, 51, NaN]) expect(() => m.allow(bad)).toThrow();
+  expect(m.limitUsd).toBe(2);
+});
+
 it('needs no meter for a builder that is not billed per change, and refuses a billed one without it', async () => {
   const { opts } = await setup(jump(3), 5, 0);
   const engine = await createEngine({ ...opts, meter: undefined });

@@ -8,7 +8,8 @@ import { join } from 'node:path';
 export type Meter = ReturnType<typeof meter>;
 
 export function meter(directory: string, limitUsd: number, now = () => new Date()) {
-  if (!(limitUsd > 0)) throw new Error('A daily limit is required');
+  const check = (usd: number) => { if (!(usd > 0 && usd <= 50)) throw new Error('A daily limit is required'); };
+  check(limitUsd);
   // Local calendar day, so the limit resets overnight at home rather than in the evening.
   const today = () => {
     const d = now();
@@ -25,7 +26,9 @@ export function meter(directory: string, limitUsd: number, now = () => new Date(
     return sum;
   }
   return {
-    limitUsd,
+    get limitUsd() { return limitUsd; },
+    /** Only the operator's own controls may call this. Today's spending still counts. */
+    allow(usd: number) { check(usd); limitUsd = usd; },
     get spentUsd() { return total(today()); },
     /** Set aside `usd`, or return undefined if that could pass today's limit. */
     reserve(usd: number) {

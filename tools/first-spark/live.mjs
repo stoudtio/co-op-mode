@@ -76,17 +76,18 @@ export async function startLive({token,approved,who,dailyUsd=5,read,check,backup
     finally { probe.close(); }
   }
   let failure='session', engine, bridge;
+  const budget=spending(dailyUsd);
   try {
     const dirs=open();
     failure='builder';
     const builder=await pick({who,read,check,backup});
     failure='game';
-    engine=await create({...dirs,builder,meter:spending(dailyUsd),log});
+    engine=await create({...dirs,builder,meter:budget,log});
     bridge=makeBridge({engine,token,room:'training',studio});
     failure='busy';
     bridge.server.listen(port,'127.0.0.1');
     await once(bridge.server,'listening');
-    return {bridge,engine};
+    return {bridge,engine,budget};
   } catch (error) {
     if (bridge) await bridge.close();
     else engine?.close();
@@ -98,7 +99,7 @@ async function launch() {
   const token=process.env.WORKSHOP_BRIDGE_TOKEN;
   delete process.env.WORKSHOP_BRIDGE_TOKEN;
   const approved=process.env.WORKSHOP_APPROVED==='supervised-no-personal-details';
-  const {bridge}=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,
+  const {bridge,budget}=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,
     dailyUsd:Number(process.env.WORKSHOP_DAILY_USD ?? 5)});
   const input=createInterface({input:process.stdin});
   const timer=setTimeout(()=>input.close(),4*60*60*1000);
@@ -109,6 +110,7 @@ async function launch() {
       if (line==='quit') break;
       if (line==='pause') bridge.pause();
       if (line==='enable') bridge.resume();
+      if (/^limit (5|10|20)$/.test(line)) budget.allow(Number(line.slice(6)));
     }
   } finally {
     clearTimeout(timer);

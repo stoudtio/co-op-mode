@@ -113,8 +113,13 @@ struct LiveSetup: View {
 struct LiveControls: View {
   @ObservedObject var room: Room
   @ObservedObject var link: Link
-  let live: Live
+  @ObservedObject var live: Live
   var body: some View {
+    if live.builder == "opus" {
+      Picker("Daily limit", selection: $live.dailyUsd) {
+        ForEach([5, 10, 20], id: \.self) { Text("$\($0)").tag($0) }
+      }.fixedSize().onChange(of: live.dailyUsd) { live.send("limit \($0)") }
+    }
     Button("Enable Create") { live.send("enable") }
       .disabled(!link.online || room.enabled || room.spending == nil)
       .buttonStyle(.borderedProminent)

@@ -41,13 +41,16 @@ test('failed model lookup stays closed, valid launch starts paused without expos
       return {spending:{builder:opts.builder.name,spentUsd:1,limitUsd:5},pause(){},cancel(){},close(){}};
     }};
   await assert.rejects(startLive(config),{message:'access'});
-  const {bridge}=await startLive({...config,check:async()=>{}});
+  const {bridge,budget}=await startLive({...config,check:async()=>{}});
   t.after(()=>bridge.close());
   const reply=await bridge.dispatch({kind:'status'});
   assert.equal(reply.enabled,false);
   assert.equal(reply.spending.spentUsd,1);
   assert.ok(!JSON.stringify(reply).includes('sk-fixture'));
   await assert.rejects(bridge.dispatch({kind:'enable'}));
+  // The MacBook can't raise the limit. Only the host app's own pipe can.
+  await assert.rejects(bridge.dispatch({kind:'limit',text:'20'}));
+  assert.equal(budget.limitUsd,5);
 });
 
 test('the backup is chosen by the operator, uses no key and never stands in for Opus',async()=>{
