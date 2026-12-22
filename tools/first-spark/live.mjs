@@ -95,11 +95,20 @@ export async function startLive({token,approved,who,dailyUsd=5,read,check,backup
   }
 }
 
+// One line from the host app's private pipe. Nothing the MacBook sends gets here. False means quit.
+export function operate(line,{bridge,budget,engine}) {
+  if (line==='pause') bridge.pause();
+  if (line==='enable') bridge.resume();
+  if (/^limit (5|10|20)$/.test(line)) budget.allow(Number(line.slice(6)));
+  if (/^showpiece (on|off)$/.test(line)) engine.showpiece=line==='showpiece on';
+  return line!=='quit';
+}
+
 async function launch() {
   const token=process.env.WORKSHOP_BRIDGE_TOKEN;
   delete process.env.WORKSHOP_BRIDGE_TOKEN;
   const approved=process.env.WORKSHOP_APPROVED==='supervised-no-personal-details';
-  const {bridge,budget}=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,
+  const live=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,
     dailyUsd:Number(process.env.WORKSHOP_DAILY_USD ?? 5)});
   const input=createInterface({input:process.stdin});
   const timer=setTimeout(()=>input.close(),4*60*60*1000);
@@ -107,15 +116,12 @@ async function launch() {
   console.log('ready');
   try {
     for await (const line of input) {
-      if (line==='quit') break;
-      if (line==='pause') bridge.pause();
-      if (line==='enable') bridge.resume();
-      if (/^limit (5|10|20)$/.test(line)) budget.allow(Number(line.slice(6)));
+      if (!operate(line,live)) break;
     }
   } finally {
     clearTimeout(timer);
-    bridge.pause();
-    await bridge.close();
+    live.bridge.pause();
+    await live.bridge.close();
   }
 }
 if (import.meta.main) launch().catch(error=>{

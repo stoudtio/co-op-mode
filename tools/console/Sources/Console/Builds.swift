@@ -141,6 +141,8 @@ struct Spending: Codable {
   let builder: String
   let spentUsd: Double
   let limitUsd: Double
+  /// Whether the next change is a showpiece. Nil if this builder has no such mode.
+  var showpiece: Bool? = nil
   var line: String {
     limitUsd > 0 ? String(format: "$%.2f of $%g today", spentUsd, limitUsd) : "ChatGPT plan · no charge"
   }

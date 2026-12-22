@@ -19,13 +19,20 @@ export interface Builder {
   name: string;
   /** The most one change may cost. Zero means it is not billed per change. */
   maxUsd: number;
+  /** How long one change may take. Four minutes unless set. */
+  limitMs?: number;
+  /** A slower, dearer way to build one change, when the operator asks for it. */
+  showpiece?: Builder;
   build: (gameDir: string, text: string, signal: AbortSignal, maxUsd: number) => Promise<Work>;
 }
 
 /** The Workshop's own agent, on its own key. */
-export const opus = (apiKey: string, effort?: Options['effort']): Builder => ({
+export const opus = (apiKey: string, effort?: Options['effort']): Builder => ({ ...claude(apiKey, false, effort), showpiece: claude(apiKey, true) });
+
+const claude = (apiKey: string, showpiece: boolean, effort?: Options['effort']): Builder => ({
   name: 'Opus 5.6',
-  maxUsd: 1,
+  maxUsd: showpiece ? 4 : 1,
+  ...(showpiece ? { limitMs: 15 * 60_000 } : {}),
   async build(gameDir, text, signal, maxUsd) {
     signal.throwIfAborted();
     const config = mkdtempSync(join(tmpdir(), 'workshop-claude-'));
@@ -33,7 +40,7 @@ export const opus = (apiKey: string, effort?: Options['effort']): Builder => ({
     const abort = () => abortController.abort();
     signal.addEventListener('abort', abort, { once: true });
     try {
-      const options = buildOptions({ gameDir, apiKey, effort, maxBudgetUsd: maxUsd });
+      const options = buildOptions({ gameDir, apiKey, effort, showpiece, maxBudgetUsd: maxUsd });
       // An empty config folder, so a bad key fails instead of using someone's sign-in.
       options.env = { ...options.env, CLAUDE_CONFIG_DIR: config };
       for await (const m of query({ prompt: text, options: { ...options, abortController } })) {

@@ -44,6 +44,8 @@ export async function createEngine(options: EngineOptions) {
   if (builder?.maxUsd && !meter) throw new Error('A spending meter is required');
   let paused = true;
   let closed = false;
+  // Asked for by the operator, for one change.
+  let showpiece = false;
   let generation = new AbortController();
   let queue = Promise.resolve();
   // What was asked, by revision, so "make it bigger" makes sense. Kept in memory only.
@@ -95,10 +97,13 @@ export async function createEngine(options: EngineOptions) {
     ].join('\n');
   }
 
-  async function write(by: Builder, text: string, signal: AbortSignal, spot?: Spot) {
+  async function write(usual: Builder, text: string, signal: AbortSignal, spot?: Spot) {
+    const by = (showpiece && usual.showpiece) || usual;
     const receipt = by.maxUsd ? meter!.reserve(by.maxUsd) : undefined;
-    if (by.maxUsd && !receipt) return answer('no-change', 'We reached today’s spending limit. Undo and redo still work.');
-    const timeout = AbortSignal.timeout(LIMIT_MS);
+    if (by.maxUsd && !receipt) return answer('no-change', by === usual ? 'We reached today’s spending limit. Undo and redo still work.'
+      : `A showpiece needs $${by.maxUsd} left for today. Raise the limit or switch it off.`);
+    showpiece = false;
+    const timeout = AbortSignal.timeout(by.limitMs ?? LIMIT_MS);
     let work: Work | undefined;
     let built: Bundle | undefined;
     const changed = await history.stage(signal, async (copy, dir) => {
@@ -201,8 +206,11 @@ export async function createEngine(options: EngineOptions) {
     /** The finished game for the console to load. Practice uses the copy inside the console app. */
     get bundle() { return shown; },
     get spending() {
-      return builder && { builder: builder.name, spentUsd: builder.maxUsd ? meter!.spentUsd : 0, limitUsd: builder.maxUsd ? meter!.limitUsd : 0 };
+      return builder && { builder: builder.name, spentUsd: builder.maxUsd ? meter!.spentUsd : 0, limitUsd: builder.maxUsd ? meter!.limitUsd : 0,
+        ...(builder.showpiece ? { showpiece } : {}) };
     },
+    /** Build the next change as a showpiece. Goes back to off once that change starts. */
+    set showpiece(on: boolean) { showpiece = on && Boolean(builder?.showpiece); },
     get scene() { return history.scene; },
     get pad() { return history.pad; }, get bounce() { return history.bounce; }, get revision() { return history.head; } };
 }

@@ -98,7 +98,7 @@ struct LiveSetup: View {
         : "The words you type, where you pointed and the game code go to OpenAI under your ChatGPT account and its data settings.")
         .foregroundStyle(.secondary)
       Toggle("I’ll type the requests, supervise play and leave out names and personal details.", isOn: $live.supervised)
-      Text("A stopped change counts as $1, because its real cost is unknown. Approval ends after four hours.")
+      Text("A stopped change counts as $1, or $4 for a showpiece, because its real cost is unknown. Approval ends after four hours.")
         .foregroundStyle(.secondary)
       HStack {
         Spacer()
@@ -114,7 +114,18 @@ struct LiveControls: View {
   @ObservedObject var room: Room
   @ObservedObject var link: Link
   @ObservedObject var live: Live
+  @State private var showpiece = false
   var body: some View {
+    if room.spending?.showpiece != nil {
+      Toggle("Showpiece", isOn: Binding(get: { showpiece }, set: {
+        showpiece = $0
+        live.send("showpiece " + ($0 ? "on" : "off"))
+      }))
+      .toggleStyle(.switch).fixedSize()
+      .help("Makes the next change look its best. Up to 15 minutes and $4. Turns itself off once that change starts.")
+      // Every status has the host's own answer, so the switch can't drift from it.
+      .onReceive(room.$spending) { showpiece = $0?.showpiece == true }
+    }
     if live.builder == "opus" {
       Picker("Daily limit", selection: $live.dailyUsd) {
         ForEach([5, 10, 20], id: \.self) { Text("$\($0)").tag($0) }

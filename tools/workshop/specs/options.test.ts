@@ -2,7 +2,7 @@ import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildOptions } from '../src/agent.ts';
-import { codex } from '../src/builders.ts';
+import { codex, opus } from '../src/builders.ts';
 import { tmp } from './helpers.ts';
 
 describe('agent lock-down', () => {
@@ -31,6 +31,16 @@ describe('agent lock-down', () => {
     expect(JSON.stringify(o.env)).not.toContain('jasons-own-key');
     expect(o.maxBudgetUsd).toBeGreaterThan(0);
     expect(o.model).toBe('claude-opus-5-6');
+  });
+
+  it('gives a showpiece one more tool, to look at the game, and the same locks', () => {
+    const s = buildOptions({ gameDir: '/tmp/game', apiKey: 'workshop-key', showpiece: true });
+    expect(s.allowedTools).toEqual([...o.allowedTools!, 'mcp__workshop__look']);
+    expect([o.effort, s.effort]).toEqual(['low', 'high']);
+    for (const same of ['tools', 'disallowedTools', 'permissionMode', 'settingSources', 'persistSession', 'env', 'cwd'] as const) expect(s[same]).toEqual(o[same]);
+    expect(s.hooks?.PreToolUse?.[0]?.onFailure).toBe('block');
+    const { maxUsd, limitMs, showpiece } = opus('workshop-key');
+    expect([maxUsd, limitMs, showpiece!.maxUsd, showpiece!.limitMs]).toEqual([1, undefined, 4, 900_000]);
   });
 });
 

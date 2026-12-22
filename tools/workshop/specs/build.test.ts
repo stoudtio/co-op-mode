@@ -172,6 +172,40 @@ it('lets the operator change the limit while running, and today\'s spending stil
   expect(m.limitUsd).toBe(2);
 });
 
+it('builds one change as a showpiece when asked, then goes back to the usual way', async () => {
+  let n = 2;
+  const { opts, builder } = await setup((...args) => jump(++n)(...args), 5);
+  const fancy = { name: 'Fancy', maxUsd: 4, build: vi.fn<Builder['build']>(async (...args) => ({ ...await jump(++n)(...args), usd: 1.5 })) };
+  const engine = await createEngine({ ...opts, builder: { ...builder, showpiece: fancy } });
+  engine.resume();
+  expect(engine.spending!.showpiece).toBe(false);
+  engine.showpiece = true;
+  expect(engine.spending!.showpiece).toBe(true);
+  // Undo and the like don't use it up.
+  await engine.turn('undo');
+  expect((await engine.turn('a splash')).kind).toBe('change');
+  expect(fancy.build).toHaveBeenCalledOnce();
+  expect(fancy.build.mock.calls[0]![3]).toBe(4);
+  expect(engine.spending!.showpiece).toBe(false);
+  await engine.turn('higher');
+  expect(builder.build).toHaveBeenCalledOnce();
+  // $1.75 of $5 is spent: too little left for a $4 showpiece, enough for an ordinary change.
+  engine.showpiece = true;
+  expect(await engine.turn('a bigger splash')).toMatchObject({ kind: 'no-change', say: expect.stringContaining('needs $4') });
+  expect(engine.spending!.showpiece).toBe(true);
+  engine.showpiece = false;
+  expect((await engine.turn('a small splash')).kind).toBe('change');
+  expect(fancy.build).toHaveBeenCalledOnce();
+});
+
+it('ignores the showpiece switch for a builder without that mode', async () => {
+  const { engine, builder } = await setup(jump(3));
+  engine.showpiece = true;
+  expect(engine.spending).not.toHaveProperty('showpiece');
+  expect((await engine.turn('higher')).kind).toBe('change');
+  expect(builder.build).toHaveBeenCalledOnce();
+});
+
 it('needs no meter for a builder that is not billed per change, and refuses a billed one without it', async () => {
   const { opts } = await setup(jump(3), 5, 0);
   const engine = await createEngine({ ...opts, meter: undefined });

@@ -82,8 +82,8 @@ final class Bridge: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
       builds.invalidateAndCancel()
       builds = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
     }
-    // Writing code takes most of a minute. The host gives up after four, then checks.
-    guard let request = request(message.data, timeout: message.kind == .request ? 330 : 3)
+    // The host gives up on a change after four minutes, or fifteen for a showpiece. Then it checks it.
+    guard let request = request(message.data, timeout: message.kind == .request ? 1020 : 3)
     else { return completion(nil) }
     let channel = message.kind == .request ? builds : (message.kind == .stop ? emergency : session)
     channel.dataTask(with: request) { data, response, error in

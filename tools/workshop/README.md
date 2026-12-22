@@ -32,18 +32,22 @@ An instruction to plan briefly and skip new tests was added after that. Three of
 
 ## Spending
 
-Each Opus change may cost about $1 at most. The [meter](src/meter.ts) records that maximum first and replaces it with the actual cost when the change finishes. A change stopped partway stays at $1, because its real cost is unknown. All sessions on this Mac share one daily limit, $5 unless the operator picks $10 or $20. It resets at local midnight. At the limit only undo, redo and the trampoline still work. Records are in `~/Library/Application Support/Co-op Mode/spending`. This is a local guard. Also set a monthly limit in the Claude Console.
+Each Opus change may cost about $1 at most. The [meter](src/meter.ts) records that maximum first and replaces it with the actual cost when the change finishes. A change stopped partway stays at $1, because its real cost is unknown. A [showpiece](#showpiece) may cost about $4 in the same way. All sessions on this Mac share one daily limit, $5 unless the operator picks $10 or $20. It resets at local midnight. At the limit only undo, redo and the trampoline still work. Records are in `~/Library/Application Support/Co-op Mode/spending`. This is a local guard. Also set a monthly limit in the Claude Console.
+
+## Showpiece
+
+For a moment that should look its best. The operator switches it on in the host app for one change, and it switches itself off once that change starts. Opus then works at high effort for up to 15 minutes. It gets one more tool, `look`, which plays the build in the browser check below and returns up to four pictures, so it can see and fix its own work. In one side-by-side test, the same slow-motion water balloon took 69 seconds and $0.39 as an ordinary change, and 7 minutes and $1.59 as a showpiece. Astra has no showpiece mode.
 
 ## What leaves the Mac
 
-The typed request, the recent typed requests, the pointed-at coordinates and the game code go to the chosen provider. Nothing checks that text for personal information, so an adult types it and leaves out names and personal details. The operator confirms this before every live session. Audio, recordings and drawings are never sent, and the console refuses to pass recognized speech to a live builder.
+The typed request, the recent typed requests, the pointed-at coordinates and the game code go to the chosen provider. A showpiece also sends pictures of the game it plays on the host, never of a person or a screen. Nothing checks that text for personal information, so an adult types it and leaves out names and personal details. The operator confirms this before every live session. Audio, recordings and drawings are never sent, and the console refuses to pass recognized speech to a live builder.
 
 Opus 5.6 requires 30-day retention. Astra follows the data settings of the ChatGPT account. Sending the Co-designer's own speech would need a separate privacy decision first.
 
 ## Limits on the AI
 
 - **Agent:** Claude Agent SDK, Opus 5.6 at low effort with Opus 5.5 as fallback.
-  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool that checks types and runs the unit tests. No Bash and no web.
+  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool that checks types and runs the unit tests. A showpiece adds `look`. No Bash and no web.
   - **Locks:** `permissionMode: "dontAsk"`, `settingSources: []`, and no saved transcripts (`persistSession: false`).
   - **Path guard:** a PreToolUse hook (`src/guard.ts`, set to block if the hook itself fails) refuses any path outside `games/iron-foundry/`, any symlink that leads outside it, and `node_modules`, `.git` and build folders, whatever their case. Globs may use only plain characters.
   - **Writes:** only to `src/`, `specs/`, `public/`, `index.html` and `ASSETS.md`. `package.json`, the lockfile and every config stay read-only, because they run as tooling outside the browser.

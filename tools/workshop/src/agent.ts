@@ -1,7 +1,12 @@
 // The Workshop's agent: Claude Agent SDK, locked to the game folder, no shell.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { z } from 'zod';
 import { createSdkMcpServer, tool, type HookCallback, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { FILE_TOOLS, checkToolCall } from './guard.ts';
-import { checkSandboxed } from './sandbox.ts';
+import { pictures, type Plan } from './look.ts';
+import { buildSandboxed, checkSandboxed } from './sandbox.ts';
 
 export const MODEL = 'claude-opus-5-6';
 export const FALLBACK_MODEL = 'claude-opus-5-5';
@@ -35,8 +40,19 @@ A child is waiting to play, so aim to finish within 45 seconds. Read every file 
 
 You can read and write only inside the game folder. Before you finish, call run_tests. If anything fails, fix it.`;
 
+/** For a request where looks matter more than waiting. */
+export const SHOWPIECE_PROMPT = `${GAME_GUIDE}
+
+This one is a showpiece. The Co-designer wants it to look and feel amazing, and is happy to wait up to ten minutes. Aim for the quality of a polished commercial game:
+- Think about what makes the real thing look good: light, shine, color, soft shadows, timing, squash and stretch, small secondary motion, and what happens just before and after the big moment.
+- Use what the graphics chip does cheaply: shader materials, instancing, additive glow and environment reflections made in code. It must still run at 60 frames per second on an old MacBook.
+- Make controls respond at once, and make the moment readable from the normal game camera.
+- Use the look tool to play your build and see it. Look at the key moments, be a harsh critic, and fix what looks cheap, unclear or broken. Two or three rounds is usually right.
+
+You can read and write only inside the game folder. Don't write new tests. Before you finish, call run_tests. If anything fails, fix it.`;
+
 /** The only extra tool: check types and run the game's unit tests, sandboxed (see sandbox.ts). No arguments. */
-export function testServer(gameDir: string) {
+export function testServer(gameDir: string, showpiece = false) {
   return createSdkMcpServer({
     name: 'workshop',
     tools: [
@@ -44,8 +60,31 @@ export function testServer(gameDir: string) {
         const { ok, output } = await checkSandboxed(gameDir);
         return { content: [{ type: 'text', text: `${ok ? 'PASS' : 'FAIL'}\n${output.slice(-4000)}` }], isError: !ok };
       }),
+      ...(showpiece ? [tool('look', 'Build the game, play it in the practice room and get pictures back. Times are milliseconds from the start of play, up to 12000. Keys use KeyboardEvent.code names, such as KeyT or Space.', {
+        stand: z.object({ x: z.number(), z: z.number(), facing: z.number().optional() }).optional(),
+        keys: z.array(z.object({ code: z.string().regex(/^(Key[A-Z]|Digit[0-9]|Space|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Enter)$/), at: z.number().min(0).max(12000), hold: z.number().min(0).max(12000) })).max(12),
+        shots: z.array(z.number().min(0).max(12000)).min(1).max(4),
+      }, (plan) => see(gameDir, plan))] : []),
     ],
   });
+}
+
+/** Build the game, play it by the plan and answer with pictures. A minute at most, even if the change is cancelled. */
+export async function see(gameDir: string, plan: Plan) {
+  const text = (text: string) => ({ type: 'text' as const, text });
+  const signal = AbortSignal.timeout(60_000);
+  const dir = mkdtempSync(join(tmpdir(), 'spark-look-'));
+  try {
+    const built = await buildSandboxed(gameDir, dir, signal);
+    if (!built.ok) return { content: [text('Build failed: ' + built.output.slice(-3000))], isError: true };
+    const { shots, fps, errors } = await pictures(dir, gameDir, plan, signal);
+    return { content: [text(`${fps} frames per second on a fast Mac. ${errors.length ? 'Errors: ' + errors.join(' | ').slice(0, 1500) : 'No errors.'}`),
+      ...shots.map((data) => ({ type: 'image' as const, data, mimeType: 'image/jpeg' }))] };
+  } catch (error) {
+    return { content: [text('Could not play it: ' + (error as Error).message.slice(0, 1500))], isError: true };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** PreToolUse hook: refuse any call the guard doesn't allow. */
@@ -70,16 +109,17 @@ export interface AgentConfig {
   model?: string;
   effort?: Options['effort'];
   maxBudgetUsd?: number;
+  showpiece?: boolean;
 }
 
 export function buildOptions(cfg: AgentConfig): Options {
-  const allowed = [...FILE_TOOLS, 'mcp__workshop__run_tests'];
+  const allowed = [...FILE_TOOLS, 'mcp__workshop__run_tests', ...(cfg.showpiece ? ['mcp__workshop__look'] : [])];
   return {
     cwd: cfg.gameDir,
     model: cfg.model ?? MODEL,
-    effort: cfg.effort ?? 'low',
+    effort: cfg.effort ?? (cfg.showpiece ? 'high' : 'low'),
     fallbackModel: FALLBACK_MODEL,
-    systemPrompt: SYSTEM_PROMPT,
+    systemPrompt: cfg.showpiece ? SHOWPIECE_PROMPT : SYSTEM_PROMPT,
     tools: [...FILE_TOOLS],
     allowedTools: allowed,
     disallowedTools: ['Bash', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'NotebookEdit'],
@@ -87,7 +127,7 @@ export function buildOptions(cfg: AgentConfig): Options {
     settingSources: [],
     persistSession: false,
     maxBudgetUsd: cfg.maxBudgetUsd ?? 5,
-    mcpServers: { workshop: testServer(cfg.gameDir) },
+    mcpServers: { workshop: testServer(cfg.gameDir, cfg.showpiece) },
     hooks: { PreToolUse: [{ hooks: [guardHook(cfg.gameDir)], onFailure: 'block' }] },
     // Replace the environment so only what the agent needs is passed: its own key, not Jason's.
     env: {

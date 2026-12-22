@@ -26,9 +26,11 @@ export async function serve(root: string, port = 0, headers: Record<string, stri
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => server.close() };
 }
 
+let chromium: any;
 /** Start the build in Chromium, wait for one second of play, then hand over the page. */
 async function play<T>(build: string, gameDir: string, use: (page: any) => Promise<T>, signal?: AbortSignal): Promise<{ errors: string[]; seen: T }> {
-  const { chromium } = createRequire(join(gameDir, 'package.json'))('@playwright/test');
+  // Loaded once, from the first game opened: the accepted one, never a copy being changed. It refuses a second folder.
+  chromium ??= createRequire(join(gameDir, 'package.json'))('@playwright/test').chromium;
   const site = await serve(build, 0, { 'content-security-policy': POLICY });
   // A proxy that isn't there, so nothing but this build can be reached, whatever the page tries.
   const browser = await chromium.launch({ chromiumSandbox: true, proxy: { server: 'http://127.0.0.1:9', bypass: '<-loopback>,' + new URL(site.url).host },
@@ -70,6 +72,33 @@ export async function opens(build: string, gameDir: string, signal?: AbortSignal
     page.evaluate("!!document.querySelector('canvas') && !!document.querySelector('#undo') && !!document.querySelector('#type')") as Promise<boolean>, signal);
   if (errors.length) throw new Error(errors.join(' | '));
   if (!seen) throw new Error('The Workshop controls are missing');
+}
+
+/** What to do in the game before each picture. Times are milliseconds from the start of play. */
+export interface Plan { stand?: { x: number; z: number; facing?: number }; keys: { code: string; at: number; hold: number }[]; shots: number[] }
+
+/** Play a build by a plan and return its pictures, drawn frames per second and any errors. */
+export async function pictures(build: string, gameDir: string, plan: Plan, signal?: AbortSignal): Promise<{ shots: string[]; fps: number; errors: string[] }> {
+  const { errors, seen } = await play(build, gameDir, async (page) => {
+    if (plan.stand) await page.evaluate(({ x, z, facing }: NonNullable<Plan['stand']>) => {
+      const { state } = (globalThis as any).__game;
+      Object.assign(state.position, { x, z });
+      if (facing !== undefined) state.facing = facing;
+    }, plan.stand);
+    await page.evaluate('window.__frames = 0; (function tick() { window.__frames++; requestAnimationFrame(tick); })()');
+    const begin = Date.now();
+    const steps = [
+      ...plan.keys.flatMap((k) => [{ at: k.at, run: () => page.keyboard.down(k.code) }, { at: k.at + k.hold, run: () => page.keyboard.up(k.code) }]),
+      ...plan.shots.map((at) => ({ at, run: async () => { shots.push((await page.screenshot({ type: 'jpeg', quality: 75 })).toString('base64')); } })),
+    ].sort((a, b) => a.at - b.at);
+    const shots: string[] = [];
+    for (const step of steps) {
+      await page.waitForTimeout(Math.max(0, step.at - (Date.now() - begin)));
+      await step.run();
+    }
+    return { shots, fps: Math.round((Number(await page.evaluate('window.__frames')) * 1000) / (Date.now() - begin)) };
+  }, signal);
+  return { ...seen, errors };
 }
 
 export interface Look { errors: string[]; jump: number; doubleJump: number; fps: number }

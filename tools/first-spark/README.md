@@ -40,7 +40,7 @@ Install from a reviewed checkout with Node 24, Xcode and the 1Password CLI by ru
 4. Open **Live Workshop**. Choose the builder and today's spending limit, confirm supervision and choose **Start paused**. Unlock 1Password if prompted. It checks access to the model, then builds and opens the game once.
 5. Wait for **Connected** and choose **Enable Create**. On the MacBook choose **Type** and ask for a change. Most take under a minute.
 
-Change **Daily limit** at any time. Relaunching keeps the same game and today's spending. No key belongs on the MacBook. The approval ends after four hours.
+Change **Daily limit** at any time. Switch on **Showpiece** to make the next change [look its best](../workshop/README.md#showpiece), for up to 15 minutes and $4. Relaunching keeps the same game and today's spending. No key belongs on the MacBook. The approval ends after four hours.
 
 For a read-only preview, select **Share game** on the updated MacBook after connection. See [Director view](../console/README.md#director-view) for privacy, limits and testing. The host can display the game while Create stays paused.
 
