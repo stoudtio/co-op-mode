@@ -104,6 +104,25 @@ export const rubber = 0x10101a,
   silver = 0x85899a,
   cyan = 0x00deff;
 
+// Boot sections run from heel to toe (+Z). Keep both pads at the rig's
+// contact height, cutting the arch into the rubber between them.
+type Section = [z: number, halfWidth: number, bottom: number, top: number, bevel: number];
+const outsole: Section[] = [
+  [-87, 63, -210, -186, 5], [-74, 80, -210, -181, 6],
+  [-28, 80, -210, -181, 6], [-13, 74, -196, -181, 4],
+  [13, 74, -196, -181, 4], [34, 86, -210, -181, 6],
+  [102, 89.5, -210, -181, 6], [122, 81, -210, -182, 6], [135, 63, -210, -188, 5],
+];
+const boot: Section[] = [
+  [-84, 60, -192, -151, 7], [-69, 77, -192, -141, 9],
+  [-24, 76, -191, -140, 9], [4, 70, -189, -140, 7],
+  [56, 81, -191, -141, 9], [103, 85, -192, -158, 7], [135, 62, -194, -169, 6],
+];
+const toe: Section[] = [
+  [44, 74, -166, -142, 5], [81, 84, -171, -141, 7],
+  [105, 89, -176, -149, 7], [124, 80, -180, -158, 6], [138, 60, -184, -170, 4],
+];
+
 // Emit clipped corners and bevels directly into one buffer per joint.
 export function plates(joint: T.Object3D, material: T.Material) {
   const positions: number[] = [],
@@ -111,7 +130,12 @@ export function plates(joint: T.Object3D, material: T.Material) {
     indices: number[] = [],
     colors: number[] = [],
     uv: number[] = [];
+  // The base castings in axel.ts precede their trim, vents and inlays.
+  let shoulder = 0, shin = false;
   function plate(paint: number, center: Point, size: Point, cut = 6, rz = 0, rx = 0, ry = 0) {
+    if (size[0] === 133 && size[1] === 94) shoulder = Math.sign(center[0]);
+    if (size[0] === 141 && size[1] === 197) shin = true;
+    const profile = shin && center[1] < -140 ? (paint === rubber ? outsole : paint === iron ? toe : boot) : null;
     const [w, h, d] = size.map((n) => n / 2) as Point;
     const k = Math.min(cut, w * 0.65, d * 0.65);
     // Only the palm, curled fingers and thumb are compact dark plates below
@@ -125,12 +149,7 @@ export function plates(joint: T.Object3D, material: T.Material) {
     // of the breastplate and shin panels in towards the body.
     const skirt = center[1] > 0 && center[1] < 20 && Math.abs(center[0]) > 90;
     const panel = center[0] === 0 && h >= 30 && w >= 40 && d < 16;
-    function ring(y: number, inset: number) {
-      const down = (1 - y / h) * 0.5;
-      const taper = skirt ? 1.34 : panel ? 0.78 : 1;
-      const x = (w - inset) * (1 + (taper - 1) * down),
-        z = d - inset,
-        b = k - inset * 0.5;
+    function section(y: number, x: number, z: number, b: number, shift = 0) {
       return [
         [-x + b, z],
         [x - b, z],
@@ -140,9 +159,31 @@ export function plates(joint: T.Object3D, material: T.Material) {
         [-x + b, -z],
         [-x, -z + b],
         [-x, z - b],
-      ].map(([u, v]) => new T.Vector3(u, y, v));
+      ].map(([u, v]) => new T.Vector3(u, y, v! + shift));
     }
-    const rings = [ring(-h, bevel), ring(-h + bevel, 0), ring(h - bevel, 0), ring(h, bevel)];
+    function ring(y: number, inset: number) {
+      const down = (1 - y / h) * 0.5;
+      const taper = skirt ? 1.34 : panel ? 0.78 : 1;
+      return section(y, (w - inset) * (1 + (taper - 1) * down), d - inset, k - inset * 0.5);
+    }
+    function buildRings() {
+      if (profile) {
+        rotation.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2));
+        return profile.map(([z, width, bottom, top, bevel]) =>
+          section(z - offset.z, width, (top - bottom) / 2, bevel, offset.y - (top + bottom) / 2));
+      }
+      // Roll the two upper castings into a low crown above the insignia.
+      if (shoulder && center[1] === 41) return [
+        section(-h, 64, 81, 25), section(-5, 68, 85, 27),
+        section(4, 61, 78, 28), section(h, 50, 67, 24),
+      ];
+      if (shoulder && center[1] === 54) return [
+        section(-h, 50, 67, 24), section(-2, 51, 68, 24),
+        section(3, 37, 53, 19), section(h, 22, 36, 13),
+      ];
+      return [ring(-h, bevel), ring(-h + bevel, 0), ring(h - bevel, 0), ring(h, bevel)];
+    }
+    const rings = buildRings();
     const base = new T.Color(leather ? (paint === iron ? 0x70402e : 0x582f24) : paint);
     const trim = base.clone().lerp(new T.Color(silver), glow || leather ? 0 : paint === rubber ? 0.012 : 0.24);
     // Unroll the sides at a fixed scale, so a nick stays the same size on a
@@ -150,20 +191,35 @@ export function plates(joint: T.Object3D, material: T.Material) {
     const origin = offset.x + offset.z + w;
     const vertex = (p: T.Vector3, face: T.Vector3, col: T.Color, u: number, v: number) => {
       const point = p.clone().applyQuaternion(rotation).add(offset);
-      positions.push(point.x * 0.002, point.y * 0.002, point.z * 0.002);
       // Roll the reflection over each face, retaining a hard break at the rim.
-      const normal = new T.Vector3(p.x / w, p.y / h, p.z / d)
+      const normal = new T.Vector3(p.x / w, p.y / (profile ? d : h), p.z / (profile ? h : d))
         .multiplyScalar(glow ? 0 : leather ? 0.65 : 0.32)
         .add(face).normalize().applyQuaternion(rotation);
+      if (shoulder || (shin && !profile)) {
+        // Fit the inlays to the same taper as their backing. Counter the
+        // arm's outward cant so the rim slopes down over the deltoid.
+        const slope = shoulder * 0.41;
+        const rate = shoulder ? -0.002 : point.y < -35 ? 0.0015 : 0;
+        const scale = 1 + rate * (point.y + (shoulder ? 20 : 35));
+        // Inverse transpose of the taper followed by the shear.
+        normal.y = scale * normal.y - rate * (point.x * normal.x + point.z * normal.z);
+        normal.x += slope * normal.y;
+        normal.normalize();
+        point.x *= scale;
+        point.z *= scale;
+        point.y -= slope * point.x;
+      }
+      positions.push(point.x * 0.002, point.y * 0.002, point.z * 0.002);
       normals.push(normal.x, normal.y, normal.z);
-      const shade = glow ? 1 : 0.89 + 0.33 * p.y / h;
+      const shade = glow ? 1 : 0.89 + 0.33 * (profile ? -p.z : p.y) / h;
       colors.push(col.r * shade, col.g * shade, col.b * shade);
       uv.push(glow ? u : (u + origin) / 160, glow ? v : (v + offset.y) / 160);
     };
     const face = new T.Vector3();
-    for (let j = 0; j < 3; j++) {
+    const last = rings.length - 1;
+    for (let j = 0; j < last; j++) {
       const a = rings[j]!, b = rings[j + 1]!;
-      const col = j === 1 ? base : trim;
+      const col = j === 0 || j === last - 1 ? trim : base;
       let u = 0;
       for (let i = 0; i < 8; i++) {
         const next = (i + 1) % 8;
@@ -179,7 +235,7 @@ export function plates(joint: T.Object3D, material: T.Material) {
         u = end;
       }
     }
-    for (const j of [0, 3]) {
+    for (const j of [0, last]) {
       const start = positions.length / 3;
       face.set(0, j ? 1 : -1, 0);
       for (const p of rings[j]!) {
