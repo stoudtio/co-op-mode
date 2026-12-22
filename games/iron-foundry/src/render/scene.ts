@@ -1,7 +1,7 @@
 import { creations } from './solids';
 import * as T from 'three';
 import type { GameState, Level, Vec3 } from '../game/types';
-import { actor, core } from './actors';
+import { core, dummy } from './actors';
 import { axel } from './axel';
 import { group, shapes } from './model';
 import { world } from './world';
@@ -27,8 +27,7 @@ export function createView(container: HTMLElement, level: Level, practice: boole
   scene.add(blue);
   const built = creations(scene);
   const env = world(scene, s, level, practice),
-    player = practice ? null : axel(scene, s),
-    hero = player ?? actor(scene, s, true);
+    hero = practice ? dummy(scene, s) : axel(scene, s);
   const robot = practice ? null : core(scene, s);
   const shadow = new T.Mesh(
     new T.PlaneGeometry(1.9, 1.25),
@@ -139,7 +138,7 @@ export function createView(container: HTMLElement, level: Level, practice: boole
     },
     dispose() {
       window.removeEventListener('resize', resize);
-      player?.dispose();
+      hero.dispose();
       scene.traverse((m) => {
         if (m instanceof T.InstancedMesh) m.dispose();
         if (m instanceof T.Mesh || m instanceof T.Line || m instanceof T.Points || m instanceof T.Sprite) {
