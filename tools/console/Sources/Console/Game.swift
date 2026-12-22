@@ -46,8 +46,9 @@ final class Game: NSObject, WKURLSchemeHandler, WKScriptMessageHandler, WKNaviga
     for source in [resume.map { "window.__resume = " + $0 }, Self.events].compactMap({ $0 }) {
       scripts.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
-    let version = build.map { "&build=" + $0.id.prefix(12) } ?? ""
-    web.load(URLRequest(url: URL(string: "workshop://game/index.html?" + query + version)!))
+    // Always the same address, so WebKit replaces the old game instead of keeping it in memory
+    // as a page to go back to. Responses are no-store, so the new files are always read.
+    web.load(URLRequest(url: URL(string: "workshop://game/index.html?" + query)!))
   }
 
   /// Start with a saved build, before the view exists.

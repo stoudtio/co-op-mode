@@ -111,6 +111,7 @@ final class BuildTests: XCTestCase {
     // A frozen game can't hold up its own replacement.
     web.evaluateJavaScript("setTimeout(() => { const end = Date.now() + 5000; while (Date.now() < end); }, 0)")
     swap(next, expect: true)
+    XCTAssertTrue(web.backForwardList.backList.isEmpty, "Old games stay in memory")
     withExtendedLifetime((web, game)) {}
   }
 
