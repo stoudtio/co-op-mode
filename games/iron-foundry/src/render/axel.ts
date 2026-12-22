@@ -197,12 +197,31 @@ export function sculpt(root: T.Object3D, s: Shapes) {
   };
 }
 
+// One cycle from load through push-off, heel recovery, knee drive and reach.
+// Key the boot pitch independently so the heel trails the knee on the return.
+const thighPitch = [-0.5, 0.04, 0.65, 0.31, -0.37, -1.05, -1.17, -1.02, -0.82, -0.56];
+const bootPitch = [0, 0.18, 0.99, 1.56, 1.54, 1.06, 0.38, -0.16, -0.43, -0.23];
+
+// Periodic Catmull-Rom keeps the angular velocity continuous across steps.
+function cycle(keys: number[], phase: number) {
+  const n = keys.length;
+  const frame = phase * n;
+  const k = Math.floor(frame);
+  const f = frame - k;
+  const a = keys[(k + n - 1) % n]!, b = keys[k % n]!;
+  const c = keys[(k + 1) % n]!, d = keys[(k + 2) % n]!;
+  return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+}
+
 export function axel(scene: T.Scene, s: Shapes) {
   const root = group(scene);
   const rig = sculpt(root, s);
   const { hips, chest, head, thighs, shins, arms, forearms, glove } = rig;
   const sole = new T.Vector3();
+  const { smoothstep, lerp } = T.MathUtils;
   let grounded = true,
+    launched = -1,
+    lead = 1,
     landed = -1;
   return {
     glove,
@@ -212,29 +231,46 @@ export function axel(scene: T.Scene, s: Shapes) {
       root.rotation.y = aim ? Math.atan2(aim.x - p.x, aim.z - p.z) : state.facing;
       const run = Math.min(1, Math.hypot(v.x, v.z) / 6);
       const air = !state.grounded;
+      if (grounded && air) {
+        launched = t;
+        lead = Math.sin(t * 14 - 0.3) > 0 ? -1 : 1;
+      }
       if (!grounded && !air) landed = t;
       grounded = !air;
-      const land = Math.sin(Math.PI * T.MathUtils.clamp((t - landed) / 0.19, 0, 1));
-      const stride = Math.sin(t * 14) * run * (1 - land);
-      const recovery = Math.cos(t * 14) * run * (1 - land);
-      const tuck = T.MathUtils.clamp(v.y / 10, -1, 1);
+      // Carry the leading knee into the jump. Absorb impact fast, then unwind.
+      const impact = t - landed;
+      const jump = air ? smoothstep(t - launched, 0, 0.09) : 1 - smoothstep(impact, 0.06, 0.23);
+      const land = air ? 0 : smoothstep(impact, 0, 0.06) * jump;
+      const rise = smoothstep(v.y, 0, 10);
+      const fall = air ? smoothstep(-v.y, 0, 10) : 1;
+      const phase = (air ? launched : t) * 14;
+      const drive = run * (1 - jump);
+      const stride = Math.sin(phase) * drive;
+      const support = Math.cos(phase) * drive;
       const breath = Math.sin(t * 3.4);
-      hips.position.y = air ? 0.677 : 0;
+      // The centre of mass coasts over toe-off. The soles below constrain contact.
+      hips.position.x = 0.024 * support;
+      hips.position.y = air ? 0.69 : drive * (0.715 - 0.045 * Math.cos(2 * phase + 0.6));
+      hips.rotation.y = aim ? 0 : 0.075 * stride;
       chest.position.y = 0.196 + breath * 0.007;
-      chest.rotation.set(0.13 * run + 0.18 * land, -0.14 * stride, 0.024 * breath);
-      head.rotation.set(-0.074 - 0.08 * run, 0.09 * Math.sin(t * 1.6), 0.075 + 0.03 * breath);
+      const lean = 0.17 * drive + jump * (0.14 - 0.1 * fall) + 0.31 * land;
+      const twist = -0.18 * stride + lead * jump * (1 - fall) * 0.16;
+      chest.rotation.set(lean, twist - hips.rotation.y, 0.024 * breath - 0.047 * support);
+      head.rotation.set(-0.074 - 0.58 * lean, 0.09 * Math.sin(t * 1.6) - 0.7 * twist, 0.075 + 0.03 * breath);
       rig.blink(t % 3.81 > 2.92 && t % 3.81 < 3.05);
       sides.forEach((i, j) => {
         const swing = i * stride;
         const thigh = thighs[j]!,
           shin = shins[j]!;
-        const lift = Math.max(0, -i * recovery);
-        thigh.rotation.set(
-          air ? i * (0.48 + 0.11 * tuck) - 0.41 : swing * 0.66 - lift * 0.66 - land * 0.62,
-          0,
-          i * (0.4 - 0.22 * run),
-        );
-        shin.rotation.set(air ? 0.7 + 0.17 * tuck : 0.62 * land + lift * 0.95, 0, -i * (0.31 - 0.22 * run));
+        const step = phase / (2 * Math.PI) + (i < 0 ? 0.5 : 0);
+        const forward = i === lead;
+        const knee = forward ? lerp(-1.25 + 0.12 * rise, -0.46, fall) : lerp(-0.35 + 0.63 * rise, -0.12, fall);
+        const boot = forward ? lerp(0.36 - 0.29 * rise, -0.11, fall) : lerp(1.33 - 0.23 * rise, 0.19, fall);
+        const pitch = drive * cycle(thighPitch, step) + jump * knee - 0.66 * land;
+        const solePitch = drive * cycle(bootPitch, step) + (jump - land) * boot;
+        const spread = 0.4 - 0.22 * drive - 0.12 * jump + 0.13 * land;
+        thigh.rotation.set(pitch, 0, i * spread);
+        shin.rotation.set(solePitch - pitch, 0, -i * (spread - 0.09));
         // Follow the lower boot through heel strike, toe-off and compression.
         if (!air) {
           for (const z of [-0.174, 0.27]) {
@@ -246,15 +282,17 @@ export function axel(scene: T.Scene, s: Shapes) {
             hips.position.y = Math.max(hips.position.y, -sole.y);
           }
         }
+        // Drive the opposite fist up, opening the elbow on the backswing.
+        const pump = swing - i * lead * jump * (1 - fall);
         arms[j]!.rotation.set(
-          air ? -i * 0.63 : -swing * 0.69,
-          0,
-          i * (air ? 0.77 : 0.29 + 0.024 * breath),
+          0.21 * drive - 0.77 * pump - 0.27 * land,
+          -i * 0.12 * Math.max(0, pump),
+          i * (0.29 + 0.024 * breath + jump * (0.12 + 0.46 * fall) - 0.29 * land),
           'YXZ',
         );
-        forearms[j]!.rotation.x = -0.25 - run * 0.57;
+        forearms[j]!.rotation.x = -0.25 - 0.78 * drive - 0.28 * pump + 0.12 * i * support
+          - jump * (0.68 - 0.48 * fall) - 0.36 * land;
       });
-      if (!air) hips.position.y += 0.035 * stride * stride + 0.012 * land + 0.003 * run;
       if (aim) {
         const reach = Math.hypot(aim.x - p.x, aim.z - p.z);
         const pitch = Math.atan2(reach, p.y + 1.21 - aim.y);
