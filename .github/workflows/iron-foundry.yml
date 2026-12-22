@@ -2,15 +2,20 @@ name: Iron Foundry
 
 on:
   pull_request:
-    paths:
-      - 'games/iron-foundry/**'
-      - '.github/workflows/iron-foundry.yml'
+    paths: ['games/iron-foundry/**', 'tools/release/**', '.github/workflows/iron-foundry.yml']
   push:
     branches: [main]
-    paths:
-      - 'games/iron-foundry/**'
-      - '.github/workflows/iron-foundry.yml'
+    paths: ['games/iron-foundry/**', 'tools/release/**', '.github/workflows/iron-foundry.yml']
   workflow_dispatch:
+    inputs:
+      revision:
+        description: Full approved commit on main (use a prior approved commit for rollback)
+        type: string
+        required: true
+      digest:
+        description: Exact SHA-256 of the reviewed game build
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -25,19 +30,49 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify proposed revision
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" "$GITHUB_SHA"
+          git checkout --detach "$REVISION"
       - uses: actions/setup-node@v7
         with:
           node-version-file: games/iron-foundry/.nvmrc
           cache: npm
           cache-dependency-path: games/iron-foundry/package-lock.json
+      - if: github.event_name != 'workflow_dispatch'
+        run: node --test ../../tools/release/pages.test.mjs
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run build
+      - name: Use the release policy from the workflow revision
+        run: |
+          git show "$GITHUB_SHA:tools/release/pages.mjs" > "$RUNNER_TEMP/pages.mjs"
+          node "$RUNNER_TEMP/pages.mjs" digest dist
+      - name: Stage reviewed bytes only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'jws208' && github.run_attempt == 1
+        env:
+          RELEASE_SHA: ${{ inputs.revision }}
+          APPROVED_DIGEST: ${{ inputs.digest }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          node "$RUNNER_TEMP/pages.mjs" stage dist "$GITHUB_WORKSPACE/_site"
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'jws208' && github.run_attempt == 1
+        with:
+          path: _site
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'jws208' && github.run_attempt == 1
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -47,29 +82,11 @@ jobs:
       id-token: write
     concurrency:
       group: pages
-      cancel-in-progress: true
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}games/iron-foundry/
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: games/iron-foundry/.nvmrc
-          cache: npm
-          cache-dependency-path: games/iron-foundry/package-lock.json
-      - run: npm ci
-      - run: npm run build
-      # The repo has one Pages site, so assemble it at the site level: the game
-      # lives at /games/iron-foundry/, leaving room for other pages later.
-      - name: Assemble the site
-        working-directory: .
-        run: |
-          mkdir -p _site/games
-          cp -r games/iron-foundry/dist _site/games/iron-foundry
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
       - id: deployment
         uses: actions/deploy-pages@v5

@@ -1,0 +1,100 @@
+{
+  "id": "00",
+  "title": "Building the Workshop",
+  "status": "planned",
+  "links": [
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 49
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 39
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 33
+    },
+    {
+      "kind": "issue",
+      "repo": "stoudtio/co-op-mode",
+      "number": 54
+    }
+  ],
+  "shots": [
+    {
+      "id": "00-1",
+      "name": "The original idea",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "00-2",
+      "name": "A blank Studio desk",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "00-3",
+      "name": "Build by voice",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "00-4",
+      "name": "First Spark in the neutral room",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "00-5",
+      "name": "Edit a highlight",
+      "planned": true,
+      "clipIds": []
+    },
+    {
+      "id": "00-6",
+      "name": "Leave the reveal for Episode 1",
+      "planned": true,
+      "clipIds": []
+    }
+  ],
+  "recordingIds": [],
+  "cutPath": "cut.json",
+  "publish": {
+    "title": "",
+    "description": "",
+    "chapters": [],
+    "credits": "",
+    "madeForKids": true,
+    "approval": {
+      "state": "held"
+    },
+    "items": [
+      {
+        "key": "veto",
+        "label": "Premiere Night review",
+        "state": "todo"
+      },
+      {
+        "key": "producer",
+        "label": "Executive Producer approval",
+        "state": "todo"
+      },
+      {
+        "key": "hold",
+        "label": "Episode 1 filmed and approved",
+        "state": "todo"
+      },
+      {
+        "key": "archive",
+        "label": "Verify encrypted archive and retention dates",
+        "state": "todo"
+      }
+    ],
+    "retention": {}
+  }
+}

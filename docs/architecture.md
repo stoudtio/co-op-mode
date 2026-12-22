@@ -4,9 +4,9 @@
 
 ## Baseline
 
-The [game scaffold](../games/iron-foundry/README.md) has a lit floor, Three.js, Vite, TypeScript, Rapier and state-preserving hot reload. The [Workshop CLI](../tools/workshop/README.md) accepts typed input and uses Claude. Its commit subjects can contain request text and it has a linear redo stack. Use synthetic input only. It does not demonstrate the following design.
+Start with the [private rehearsal guide](../tools/first-spark/README.md). The repository includes a playable game, a dedicated macOS console, a supervised host, a Studio recording desk and an editor. Their presence does not establish device, live model, recording or release acceptance.
 
-The next build starts at [Studio Zero](https://github.com/stoudtio/co-op-mode/issues/39). No paired console, Astra runtime, recording integration or timing result is claimed here.
+The first host validates a bounded language of game objects and edits. It accepts structured scene data. Arbitrary new mechanics remain a design goal. The earlier Claude CLI is separate. The private game and public builds use separate outputs. Linkage to an episode export still requires a curated release.
 
 ## A change across two Macs
 
@@ -43,6 +43,6 @@ Keep raw recordings and final renders on encrypted local storage. Delete extract
 | [Episode 1](https://github.com/stoudtio/co-op-mode/milestone/6) | Film the first encounter and review both episodes together. |
 | [Launch](https://github.com/stoudtio/co-op-mode/milestone/7) | Release Episode 0, then Episode 1, each with an approved frozen build. Verify public links and retention dates. |
 
-The [current Pages workflow](../.github/workflows/iron-foundry.yml) deploys on qualifying main pushes. [Separate approval from merge](https://github.com/stoudtio/co-op-mode/issues/68) before landing the reveal. Public source is visible even before deployment. Stage episode exports separately and exclude AI, private tools, memory, tracking and unpublished content. The standalone game has no accounts, chat, analytics, cookies, third-party scripts or outbound links. Site navigation stays outside the game. Upload manually after approvals.
+The [Pages workflow](../.github/workflows/iron-foundry.yml) requires a fresh owner dispatch and reviewed build digest. Verify that [release control](https://github.com/stoudtio/co-op-mode/issues/68) on the default branch before relying on it. Public source is visible even before deployment. Stage episode exports separately and exclude AI, private tools, memory, tracking and unpublished content. The standalone game has no accounts, chat, analytics, cookies, third-party scripts or outbound links. Site navigation stays outside the game. Upload manually after approvals.
 
 [Later work](https://github.com/stoudtio/co-op-mode/milestone/8) includes the visual time machine, journal, blueprint book, sketchpad, X-ray controls, headquarters, museum, curated challenges and private co-op. Keep the creation tools reusable while implementing one game first.
