@@ -40,14 +40,28 @@ Run `npm run typecheck && npm test` here. These checks do not establish live pro
 
 ---
 
-# The Workshop CLI prototype
+# The code-writing Workshop
 
-This is the original typed Claude prototype. Use synthetic requests only. The prototype sends typed text to Claude and now uses generic commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
+The host above can only place simple shapes from a fixed word list. This path lets the AI write real game code in the sandbox. It is a typed prototype that the paired console does not use yet. It replaces the Astra adapter only if it wins the comparison below. Jason operates it and types the requests, so keep names and personal details out: the text goes to Anthropic, and Opus 5.6 requires 30-day retention.
+
+## Compare Opus and Astra
+
+Ten made-up requests, each on a fresh copy of the committed game. Both builders get the same guide. Only allowed files reach the clean copy that is graded: types, unit tests, sandboxed build, browser errors and measured jump heights.
+
+```sh
+npm run bench -- --who astra --out <dir>
+npm run bench -- --who opus --out <dir>   # needs WORKSHOP_ANTHROPIC_API_KEY, stops at $5
+npm run bench -- --view <dir>             # judge each pair without seeing who built it
+```
+
+- Run them one after the other when they share a folder. Results stay outside the repo.
+- Astra runs through the local Codex sign-in, as Jason's own development work. Its dollar figure is what the same tokens would cost on the API.
+- The two use different harnesses. Codex has a sandboxed shell. The Workshop agent has file tools and one test tool. Compare speeds with that in mind.
 
 ## What it does
 
-- **Agent:** Claude Agent SDK, Sonnet 5.5 with Haiku 5.5 as fallback.
-  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool. No Bash and no web.
+- **Agent:** Claude Agent SDK, Opus 5.6 at medium effort with Opus 5.5 as fallback.
+  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool that checks types and runs the unit tests. No Bash and no web.
   - **Locks:** `permissionMode: "dontAsk"`, `settingSources: []`, and no saved transcripts (`persistSession: false`).
   - **Path guard:** a PreToolUse hook (`src/guard.ts`, set to block if the hook itself fails) refuses any path outside `games/iron-foundry/`, any symlink that leads outside it, and `node_modules`, `.git` and build folders, whatever their case. Globs may use only plain characters.
   - **Writes:** only to `src/`, `specs/`, `public/`, `index.html` and `ASSETS.md`. `package.json`, the lockfile and every config stay read-only, because they run as tooling outside the browser.
@@ -64,7 +78,8 @@ This is the original typed Claude prototype. Use synthetic requests only. The pr
 ## Not yet
 
 - **Speech to text:** hold-to-talk is waiting for the engine benchmark (#32). For now, type what the Co-designer says.
-- **The 60-second check:** requires ten spoken changes on the paired Macs with Astra. A typed run cannot qualify.
+- **The 60-second check:** requires ten spoken changes on the paired Macs. A typed run cannot qualify.
+- **Getting new code to the MacBook:** the console app carries a fixed copy of the game. It needs to receive each new build over the pairing.
 
 ## Run
 

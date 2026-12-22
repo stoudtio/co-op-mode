@@ -9,7 +9,7 @@
 //   - use no network, except that the dev server can listen on localhost.
 // The environment is replaced, so no keys are inherited.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -100,6 +100,38 @@ export async function runTestsSandboxed(gameDir: string, signal?: AbortSignal): 
   } catch (e) {
     const err = e as { stdout?: string; stderr?: string; message: string };
     return { ok: false, output: `${err.stdout ?? ''}\n${err.stderr ?? err.message}` };
+  } finally {
+    jail.dispose();
+  }
+}
+
+/** Check types, then run the unit tests, both in the sandbox. */
+export async function checkSandboxed(gameDir: string): Promise<{ ok: boolean; output: string }> {
+  const jail = makeJail();
+  try {
+    await run('sandbox-exec', sandboxArgs(gameDir, jail, [join(gameDir, 'node_modules/typescript/bin/tsc'), '--noEmit', '-p', gameDir], false),
+      { cwd: gameDir, env: jail.env, timeout: 60_000 });
+  } catch (e) {
+    const err = e as { stdout?: string; stderr?: string; message: string };
+    return { ok: false, output: `Type errors:\n${err.stdout || err.stderr || err.message}` };
+  } finally {
+    jail.dispose();
+  }
+  return runTestsSandboxed(gameDir);
+}
+
+/** Bundle the console build in the sandbox, then copy it to `outDir`. */
+export async function buildSandboxed(gameDir: string, outDir: string): Promise<{ ok: boolean; output: string }> {
+  const jail = makeJail();
+  const out = join(jail.dir, 'out');
+  try {
+    await run('sandbox-exec', sandboxArgs(gameDir, jail, [join(gameDir, 'node_modules/vite/bin/vite.js'), 'build', gameDir,
+      '--mode', 'console', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], false), { cwd: gameDir, env: jail.env, timeout: 60_000 });
+    cpSync(out, outDir, { recursive: true });
+    return { ok: true, output: '' };
+  } catch (e) {
+    const err = e as { stdout?: string; stderr?: string; message: string };
+    return { ok: false, output: err.stderr || err.stdout || err.message };
   } finally {
     jail.dispose();
   }

@@ -26,6 +26,6 @@ describe('agent lock-down', () => {
     expect(o.env?.['ANTHROPIC_API_KEY']).toBe('workshop-key');
     expect(JSON.stringify(o.env)).not.toContain('jasons-own-key');
     expect(o.maxBudgetUsd).toBeGreaterThan(0);
-    expect(o.model).toBe('claude-sonnet-5-5');
+    expect(o.model).toBe('claude-opus-5-6');
   });
 });

@@ -1,10 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -16,5 +20,10 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "specs", "vitest.config.ts"]
+  "include": [
+    "src",
+    "specs",
+    "bench",
+    "vitest.config.ts"
+  ]
 }
