@@ -32,15 +32,17 @@ Transfer only the universal `tools/console/.build/WorkshopConsole.app` to Applic
 
 ## Live Workshop on the host Mac
 
-Install from a reviewed checkout with Node 24, Xcode and the 1Password CLI by running `tools/first-spark/install-live.sh`. It creates a locally signed app in your Applications folder, prepares the separate `live-training-code` session and installs the Chromium version used to check builds. The installer refuses to overwrite an existing app. The MacBook needs a console app from the same version, because older ones can't receive builds.
+Install from a reviewed checkout with Node 24, Xcode and the 1Password CLI by running `tools/first-spark/install-live.sh`. It creates a locally signed app in your Applications folder, prepares a separate session for each room and installs the Chromium version used to check builds. The installer refuses to overwrite an existing app. The MacBook needs a console app from the same version, because older ones can't receive builds.
 
 1. Read [what leaves the Mac](../workshop/README.md#what-leaves-the-mac).
 2. Save the Workshop's Anthropic key in the Private vault as an API Credential named **Workshop – Claude API key**.
 3. Quit Workshop Host with Command-Q. Practice and Live Workshop share one port and keep separate histories.
-4. Open **Live Workshop**. Choose the builder and today's spending limit, confirm supervision and choose **Start paused**. Unlock 1Password if prompted. It checks access to the model, then builds and opens the game once.
+4. Open **Live Workshop**. Choose the builder, the room and today's spending limit, confirm supervision and choose **Start paused**. Unlock 1Password if prompted. It checks access to the model, then builds and opens the game once.
 5. Wait for **Connected** and choose **Enable Create**. On the MacBook choose **Type** and ask for a change. Most take under a minute.
 
 Change **Daily limit** at any time. Switch on **Showpiece** to make the next change [look its best](../workshop/README.md#showpiece), for up to 15 minutes and $4. Relaunching keeps the same game and today's spending. No key belongs on the MacBook. The approval ends after four hours.
+
+**The foundry** is the room for Episode 1. It has its own game and history, so practice changes don't appear in it. On the MacBook, quit the console and open it with `open /Applications/WorkshopConsole.app --args --reveal`. If the rooms don't match, the MacBook says so and Create stays off. After a private rehearsal, choose **Undo** until nothing is left to undo.
 
 For a read-only preview, select **Share game** on the updated MacBook after connection. See [Director view](../console/README.md#director-view) for privacy, limits and testing. The host can display the game while Create stays paused.
 

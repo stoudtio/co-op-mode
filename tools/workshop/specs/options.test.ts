@@ -1,7 +1,7 @@
 import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildOptions } from '../src/agent.ts';
+import { buildOptions, guide } from '../src/agent.ts';
 import { codex, opus } from '../src/builders.ts';
 import { tmp } from './helpers.ts';
 
@@ -42,6 +42,17 @@ describe('agent lock-down', () => {
     const { maxUsd, limitMs, showpiece } = opus('workshop-key');
     expect([maxUsd, limitMs, showpiece!.maxUsd, showpiece!.limitMs]).toEqual([1, undefined, 4, 900_000]);
   });
+});
+
+it('tells the builder which room the player is in', () => {
+  expect(guide()).toBe(guide('training'));
+  expect(guide()).toContain('Everyone plays in the practice room');
+  expect(guide('reveal')).toContain('Everyone plays in the foundry');
+  for (const showpiece of [false, true]) {
+    const prompt = (room?: 'reveal') => buildOptions({ gameDir: '/tmp/game', apiKey: 'workshop-key', showpiece, ...(room ? { room } : {}) }).systemPrompt;
+    expect(prompt('reveal')).toContain(guide('reveal'));
+    expect(prompt()).toContain(guide());
+  }
 });
 
 it('keeps the backup out of everything but the game copy and off the network', () => {

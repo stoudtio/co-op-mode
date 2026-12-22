@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer} from 'node:net';
-import {credential,checkAccess,operate,pick,startLive} from './live.mjs';
+import {credential,checkAccess,operate,pick,sessions,startLive} from './live.mjs';
 
 test('only use the concealed field, exact model and no redirect',async()=>{
   assert.throws(()=>credential(()=>JSON.stringify({fields:[{id:'credential',type:'STRING',value:'sk-ant-test'}]})));
@@ -38,6 +38,7 @@ test('failed model lookup stays closed, valid launch starts paused without expos
     create:async opts=>{
       assert.equal(opts.builder.name,'Opus 5.6');
       assert.equal(opts.meter.limitUsd,5);
+      assert.equal(opts.room,'training');
       return {spending:{builder:opts.builder.name,spentUsd:1,limitUsd:5},pause(){},resume(){},cancel(){},close(){}};
     }};
   await assert.rejects(startLive(config),{message:'access'});
@@ -73,4 +74,16 @@ test('the backup is chosen by the operator, uses no key and never stands in for 
   await assert.rejects(pick({who:'other',read:never,check:never,backup:never}),{message:'codex'});
   const config={approved:true,token:'t'.repeat(64),port:0,open:never};
   for (const dailyUsd of [0,51,NaN]) await assert.rejects(startLive({...config,dailyUsd}),/approval/);
+  for (const room of ['other','toString','']) await assert.rejects(startLive({...config,room}),/approval/);
+});
+
+test('the foundry has its own session and tells the MacBook which room it is',async t=>{
+  assert.notEqual(sessions.training,sessions.reveal);
+  let opened;
+  const {bridge}=await startLive({approved:true,token:'t'.repeat(64),port:0,room:'reveal',open:()=>({}),read:()=>'sk-fixture',
+    check:async()=>{},studio:{recording:async()=>false},
+    create:async opts=>{opened=opts.room;return {pause(){},resume(){},cancel(){},close(){}}}});
+  t.after(()=>bridge.close());
+  assert.equal(opened,'reveal');
+  assert.equal((await bridge.dispatch({kind:'status'})).room,'reveal');
 });

@@ -14,7 +14,8 @@ import {MODEL} from '../workshop/src/agent.ts';
 import {opus,astra} from '../workshop/src/builders.ts';
 import {meter} from '../workshop/src/meter.ts';
 
-export const sessionName = 'live-training-code';
+// Each room keeps its own game and history, so practice never reaches the foundry.
+export const sessions={training:'live-training-code',reveal:'live-foundry-code'};
 const home=join(homedir(),'Library','Application Support','Co-op Mode');
 const ledger=join(home,'spending');
 
@@ -62,10 +63,10 @@ export function log(detail) {
 }
 export const spending=dailyUsd=>meter(ledger,dailyUsd);
 
-export async function startLive({token,approved,who,dailyUsd=5,read,check,backup,
-  open=()=>prepare(sessionName,{existingOnly:true,install:false}),create=createEngine,
+export async function startLive({token,approved,who,room='training',dailyUsd=5,read,check,backup,
+  open=()=>prepare(sessions[room],{existingOnly:true,install:false}),create=createEngine,
   studio=connectStudio(),port=4190}) {
-  if (!approved || !token || token.length<32 || !(dailyUsd>0 && dailyUsd<=50)) throw Error('approval');
+  if (!approved || !token || token.length<32 || !Object.hasOwn(sessions,room) || !(dailyUsd>0 && dailyUsd<=50)) throw Error('approval');
   // A running Practice host keeps its connection. Never ask for a key in this case.
   if (port) {
     const probe=createServer();
@@ -82,8 +83,8 @@ export async function startLive({token,approved,who,dailyUsd=5,read,check,backup
     failure='builder';
     const builder=await pick({who,read,check,backup});
     failure='game';
-    engine=await create({...dirs,builder,meter:budget,log});
-    bridge=makeBridge({engine,token,room:'training',studio});
+    engine=await create({...dirs,room,builder,meter:budget,log});
+    bridge=makeBridge({engine,token,room,studio});
     failure='busy';
     bridge.server.listen(port,'127.0.0.1');
     await once(bridge.server,'listening');
@@ -108,7 +109,7 @@ async function launch() {
   const token=process.env.WORKSHOP_BRIDGE_TOKEN;
   delete process.env.WORKSHOP_BRIDGE_TOKEN;
   const approved=process.env.WORKSHOP_APPROVED==='supervised-no-personal-details';
-  const live=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,
+  const live=await startLive({token,approved,who:process.env.WORKSHOP_BUILDER,room:process.env.WORKSHOP_ROOM,
     dailyUsd:Number(process.env.WORKSHOP_DAILY_USD ?? 5)});
   const input=createInterface({input:process.stdin});
   const timer=setTimeout(()=>input.close(),4*60*60*1000);

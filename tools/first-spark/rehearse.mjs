@@ -95,11 +95,16 @@ try {
   assert.equal((await send('status')).spending.spentUsd,0.4);
   console.log('Scripted code change built, refused when broken, undone and redone.');
   // What a showpiece builder sees when it plays its own work.
-  const seen=await see(code.gameDir,{stand:{x:0,z:3},keys:[{code:'Space',at:100,hold:100}],shots:[0,400]});
-  assert.deepEqual(seen.content.map(part=>part.type),['text','image','image'],seen.content[0].text);
-  assert.match(seen.content[0].text,/No errors/);
-  assert.notEqual(seen.content[1].data,seen.content[2].data);
-  console.log('Showpiece look played the game and returned pictures.');
+  const pictures=[];
+  for (const room of ['training','reveal']) {
+    const seen=await see(code.gameDir,{stand:{x:0,z:3},keys:[{code:'Space',at:100,hold:100}],shots:[0,400]},room);
+    assert.deepEqual(seen.content.map(part=>part.type),['text','image','image'],seen.content[0].text);
+    assert.match(seen.content[0].text,/No errors/);
+    assert.notEqual(seen.content[1].data,seen.content[2].data);
+    pictures.push(seen.content[1].data);
+  }
+  assert.notEqual(pictures[0],pictures[1]);
+  console.log('Showpiece look played both rooms and returned pictures.');
   console.log('Private synthetic rehearsal passed. No hardware, speech, provider or recording evidence.');
 } finally {
   await bridge?.close();

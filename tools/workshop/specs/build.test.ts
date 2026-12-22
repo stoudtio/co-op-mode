@@ -77,6 +77,16 @@ it('publishes real code as one step, packs the matching build and brings both ba
   expect(builder.build).toHaveBeenCalledOnce();
 });
 
+it('builds and checks a change in the room the player is in', async () => {
+  const { opts, builder } = await setup(jump(3));
+  const engine = await createEngine({ ...opts, room: 'reveal' });
+  engine.resume();
+  vi.mocked(look.opens).mockClear();
+  expect((await engine.turn('higher')).kind).toBe('change');
+  expect(vi.mocked(look.opens).mock.calls.map((call) => call[3])).toEqual(['reveal']);
+  expect(builder.build.mock.calls[0]![4]).toBe('reveal');
+});
+
 it('tells the builder what still stands and where someone is pointing', async () => {
   let n = 2;
   const { engine, builder } = await setup((...args) => jump(++n)(...args));

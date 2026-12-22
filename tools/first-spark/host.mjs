@@ -22,7 +22,7 @@ if (!synthetic && (!key || process.env.WORKSHOP_APPROVED!=='supervised-no-person
   throw Error('Review the live requirements in tools/workshop/README.md first');
 const live=synthetic ? {} : {builder:await pick({read:()=>key}),meter:spending(5),log};
 const dirs=prepare((synthetic?'demo-':'code-')+room+'-'+session);
-const engine=await createEngine({...dirs,synthetic,...live});
+const engine=await createEngine({...dirs,room,synthetic,...live});
 const token=randomBytes(32).toString('hex');
 const bridge=makeBridge({engine,token,room,studio:connectStudio()});
 bridge.server.listen(4190,'127.0.0.1');

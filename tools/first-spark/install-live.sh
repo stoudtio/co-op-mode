@@ -31,8 +31,8 @@ node --input-type=module - "$tools/first-spark/live.mjs" <<'JS'
 import {prepare} from './tools/first-spark/session.mjs';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
-const {sessionName}=await import(pathToFileURL(process.argv[2]));
-const {gameDir}=prepare(sessionName);
+const {sessions}=await import(pathToFileURL(process.argv[2]));
+const [{gameDir}]=Object.values(sessions).map(name=>prepare(name));
 // Every change is opened in this browser before the MacBook gets it.
 execFileSync('npx',['playwright','install','chromium'],{cwd:gameDir,stdio:'inherit'});
 JS

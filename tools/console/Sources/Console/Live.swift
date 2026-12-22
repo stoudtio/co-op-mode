@@ -6,6 +6,7 @@ final class Live: ObservableObject {
   static let token = UUID().uuidString + UUID().uuidString
   @Published var supervised = false
   @Published var builder = "opus"
+  @Published var room = "training"
   @Published var dailyUsd = 5
   @Published var ready = false
   @Published var starting = false
@@ -30,7 +31,7 @@ final class Live: ObservableObject {
     task.environment = ["PATH": path, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
       "LANG": "en_US.UTF-8", "WORKSHOP_BRIDGE_TOKEN": Self.token,
       "WORKSHOP_APPROVED": "supervised-no-personal-details",
-      "WORKSHOP_BUILDER": builder, "WORKSHOP_DAILY_USD": String(dailyUsd)]
+      "WORKSHOP_BUILDER": builder, "WORKSHOP_ROOM": room, "WORKSHOP_DAILY_USD": String(dailyUsd)]
     task.standardInput = input
     task.standardOutput = output
     task.standardError = FileHandle.nullDevice
@@ -82,7 +83,15 @@ struct LiveSetup: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Live Workshop").font(.largeTitle.bold())
-      Text("Training room   •   The AI writes real game code")
+      Text("The AI writes real game code")
+      Picker("Room", selection: $live.room) {
+        Text("Practice room").tag("training")
+        Text("Foundry (saved for filming)").tag("reveal")
+      }
+      if live.room == "reveal" {
+        Text("The MacBook must open the foundry too. See the setup guide. Practice changes don’t appear here.")
+          .foregroundStyle(.secondary)
+      }
       Picker("Builder", selection: $live.builder) {
         Text("Opus 5.6 (Workshop key)").tag("opus")
         Text("Astra 6.3 (backup, Codex sign-in)").tag("astra")
