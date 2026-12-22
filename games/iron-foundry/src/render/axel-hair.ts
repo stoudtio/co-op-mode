@@ -11,16 +11,19 @@ export function hair(head: T.Object3D) {
     positions: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const root = new T.Color(0x70290f),
-    amber = new T.Color(0xc2681e),
+  const root = new T.Color(0x68250e),
+    amber = new T.Color(0xbb5c18),
     gold = new T.Color(0xffbf4b),
-    sun = new T.Color(0xffed98);
+    sun = new T.Color(0xfff3ad),
+    rim = new T.Color(0xfffbe1);
   const color = new T.Color();
+  const steps = 16,
+    sides = 18;
+  const rings: { start: number; center: T.Vector3; width: number; radius: number }[] = [];
+  const samples: typeof rings = [];
   function lock(normal: Point, w: number, h: number, a: Point, b: Point, c: Point, d: Point) {
     const path = new T.CubicBezierCurve3(vector(a), vector(b), vector(c), vector(d));
     const start = positions.length / 3;
-    const steps = 16,
-      sides = 18;
     const phase = d[0] * 0.047 + d[1] * 0.073 + d[2] * 0.025;
     const guide = vector(normal).normalize();
     for (let i = 0; i <= steps; i++) {
@@ -35,7 +38,12 @@ export function hair(head: T.Object3D) {
       const bend = Math.sin(phase + 4 * t);
       const center = 0.48 + 0.11 * Math.cos(phase);
       const wash = Math.exp(-(((t - center) / 0.32) ** 2));
-      const rootShadow = 0.22 * (1 - T.MathUtils.smoothstep(t, 0, 0.4));
+      const ring = { start, center: p, width: w * radius, radius: h * radius };
+      rings.push(ring);
+      if (i % 2 === 1) samples.push(ring);
+      const rootShadow = 0.35 * (1 - T.MathUtils.smoothstep(t, 0.04, 0.46));
+      const back = 1 - T.MathUtils.smoothstep(p.z, -85, 15);
+      const undercut = back * (1 - T.MathUtils.smoothstep(p.y, 45, 205));
       for (let j = 0; j < sides; j++) {
         const angle = (j * 2 * Math.PI) / sides;
         const u = Math.sin(angle),
@@ -49,16 +57,19 @@ export function hair(head: T.Object3D) {
         // Offset the honey-colored wash across each lock so neighboring
         // highlights meet in patches instead of tracing parallel stripes.
         const stroke = Math.max(0, 1 - ((u + 0.14 + 0.21 * bend) / 0.81) ** 2);
-        const body = Math.abs(v) ** 0.8;
+        const body = Math.abs(v) ** 0.94;
         const tone = T.MathUtils.clamp(
-          0.21 + body * (0.46 + 0.11 * light + 0.18 * wash * stroke) +
-            0.024 * Math.sin(5 * angle + bend) + 0.09 * t ** 3 - rootShadow,
+          0.17 + body * (0.49 + 0.11 * light + 0.22 * wash * stroke) +
+            0.024 * Math.sin(5 * angle + bend) + 0.08 * t ** 3 - rootShadow - 0.15 * undercut,
           0,
           1,
         );
         if (tone < 0.5) color.copy(root).lerp(amber, tone * 2);
         else if (tone < 0.78) color.copy(amber).lerp(gold, (tone - 0.5) / 0.28);
         else color.copy(gold).lerp(sun, (tone - 0.78) / 0.22);
+        // Catch the high arcs and the outermost flicks, leaving the fringe soft.
+        const edge = Math.max(pos.y - 253, Math.abs(pos.x) - 133);
+        color.lerp(rim, T.MathUtils.smoothstep(edge, 0, 19) * T.MathUtils.smoothstep(t, 0.38, 0.94));
         colors.push(color.r, color.g, color.b);
         if (i === steps) continue;
         const q = start + i * sides + j,
@@ -190,5 +201,36 @@ export function hair(head: T.Object3D) {
   geo.setIndex(indices);
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
+  // Bake contact shade from nearby locks. Sample every other cross-section
+  // as a soft sphere and only shade surfaces facing into the overlap.
+  const falloff = 18;
+  const pos = new T.Vector3(),
+    normal = new T.Vector3(),
+    delta = new T.Vector3();
+  const shades = geo.getAttribute('color');
+  for (const [i, ring] of rings.entries()) {
+    const nearby = samples.filter(
+      (s) =>
+        s.start !== ring.start &&
+        s.center.distanceToSquared(ring.center) < (ring.width + s.radius + falloff) ** 2,
+    );
+    for (let k = i * sides; k < (i + 1) * sides; k++) {
+      pos.fromBufferAttribute(geo.getAttribute('position'), k);
+      normal.fromBufferAttribute(geo.getAttribute('normal'), k);
+      let shadow = 0;
+      for (const { center, radius } of nearby) {
+        delta.subVectors(center, pos);
+        const proximity = 1 - T.MathUtils.smoothstep(delta.length(), radius, radius + falloff);
+        const facing = T.MathUtils.smoothstep(delta.dot(normal), -radius, radius * 0.5);
+        shadow = Math.max(shadow, proximity * facing);
+      }
+      shades.setXYZ(
+        k,
+        shades.getX(k) * (1 - 0.64 * shadow),
+        shades.getY(k) * (1 - 0.82 * shadow),
+        shades.getZ(k) * (1 - 0.89 * shadow),
+      );
+    }
+  }
   head.add(new T.Mesh(geo, paint()));
 }
