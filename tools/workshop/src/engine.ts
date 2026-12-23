@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { Room } from './agent.ts';
 import type { Builder, Work } from './builders.ts';
 import { pack, type Bundle } from './bundle.ts';
 import { normalise, parseCommand } from './commands.ts';
@@ -28,6 +29,8 @@ class Trouble extends Error {}
 export interface EngineOptions {
   repo: string;
   gameDir: string;
+  /** Where the player is. Each change is opened there before anyone gets it. */
+  room?: Room;
   /** Practice: only the word list, no AI. */
   synthetic?: boolean;
   /** Live: who writes the code, and the spending meter for anyone billed per change. */
@@ -59,7 +62,7 @@ export async function createEngine(options: EngineOptions) {
     try {
       const built = await buildSandboxed(gameDir, dir, signal);
       if (!built.ok) throw new Error('Build failed: ' + built.output);
-      if (check) await opens(dir, options.gameDir, signal);
+      if (check) await opens(dir, options.gameDir, signal, options.room);
       return pack(dir);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -110,7 +113,7 @@ export async function createEngine(options: EngineOptions) {
       const desk = join(dir, 'desk');
       await clone(copy, desk, signal);
       try {
-        work = await by.build(desk, brief(text, spot), AbortSignal.any([signal, timeout]), by.maxUsd);
+        work = await by.build(desk, brief(text, spot), AbortSignal.any([signal, timeout]), by.maxUsd, options.room);
       } catch (error) {
         work = (error as { work?: Work }).work;
         if (!signal.aborted) options.log?.(by.name + ': ' + (error as Error).message);

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';
-import { buildOptions, GAME_GUIDE } from './agent.ts';
+import { buildOptions, guide, type Room } from './agent.ts';
 
 export interface Work {
   say: string;
@@ -23,7 +23,7 @@ export interface Builder {
   limitMs?: number;
   /** A slower, dearer way to build one change, when the operator asks for it. */
   showpiece?: Builder;
-  build: (gameDir: string, text: string, signal: AbortSignal, maxUsd: number) => Promise<Work>;
+  build: (gameDir: string, text: string, signal: AbortSignal, maxUsd: number, room?: Room) => Promise<Work>;
 }
 
 /** The Workshop's own agent, on its own key. */
@@ -33,14 +33,14 @@ const claude = (apiKey: string, showpiece: boolean, effort?: Options['effort']):
   name: 'Opus 5.6',
   maxUsd: showpiece ? 4 : 1,
   ...(showpiece ? { limitMs: 15 * 60_000 } : {}),
-  async build(gameDir, text, signal, maxUsd) {
+  async build(gameDir, text, signal, maxUsd, room) {
     signal.throwIfAborted();
     const config = mkdtempSync(join(tmpdir(), 'workshop-claude-'));
     const abortController = new AbortController();
     const abort = () => abortController.abort();
     signal.addEventListener('abort', abort, { once: true });
     try {
-      const options = buildOptions({ gameDir, apiKey, effort, showpiece, maxBudgetUsd: maxUsd });
+      const options = buildOptions({ gameDir, apiKey, effort, showpiece, room, maxBudgetUsd: maxUsd });
       // An empty config folder, so a bad key fails instead of using someone's sign-in.
       options.env = { ...options.env, CLAUDE_CONFIG_DIR: config };
       for await (const m of query({ prompt: text, options: { ...options, abortController } })) {
@@ -82,8 +82,8 @@ export function codex(path = process.env['PATH'] ?? ''): { program: string; limi
 export const astra: Builder = {
   name: 'Astra 6.3',
   maxUsd: 0,
-  build: (gameDir, text, signal) => new Promise((resolve, reject) => {
-    const prompt = `${GAME_GUIDE}
+  build: (gameDir, text, signal, _maxUsd, room) => new Promise((resolve, reject) => {
+    const prompt = `${guide(room)}
 
 Work alone and quickly: skip any personal notes about delegating, reviewing or rating. Work only inside this folder, and write only to src, specs, public, index.html and ASSETS.md. Before you finish, run \`npm run typecheck\` and \`npm test\`. If anything fails, fix it.
 
