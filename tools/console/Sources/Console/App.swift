@@ -8,14 +8,21 @@ struct Update: Codable {
 }
 
 final class Room: ObservableObject {
-  let args = CommandLine.arguments
+  let args: [String]
   var host: Bool { Live.installed || args.contains("--host") }
   var bench: Bool { args.contains("--benchmark") }
-  let link = Link(host: Live.installed || CommandLine.arguments.contains("--host"))
+  let link: Link
   let game = Game(root: Bundle.main.resourceURL!.appendingPathComponent("Game"))
-  private lazy var cache = Cache(reveal: args.contains("--reveal"))
+  private let cache: Cache
   private let speech = Speech()
-  private lazy var relay = Relay(post: Bridge().post)
+  private let relay: Relay
+  private let source: BuildSource
+  private let receiver: BuildReceiver
+  // A finished build waiting for a good moment, and the answer to show once it is playing.
+  private var arrived: Build?
+  private var swapping = false
+  private var answer: Reply?
+  var gesture = Gesture()
   private var monitor: Any?
   private var timer: Timer?
   private var target: Any?
@@ -31,18 +38,33 @@ final class Room: ObservableObject {
   let preview = GamePreview()
   @Published var canShare = false
   @Published var build: BuildInfo?
-  @Published var reservations: Int?
+  @Published var spending: Spending?
   @Published var note = ""
   @Published var benchmark = Benchmark()
   @Published var stopping = false
 
+  init(args: [String] = CommandLine.arguments, directory: URL? = nil,
+       post: Bridge.Post? = nil, fetch: BuildSource.Fetch? = nil) {
+    let bridge = Bridge(), reveal = args.contains("--reveal"), home = directory ?? Cache.home
+    self.args = args
+    link = Link(host: Live.installed || args.contains("--host"), directory: directory)
+    cache = Cache(reveal: reveal, directory: home)
+    receiver = BuildReceiver(reveal: reveal, directory: home)
+    relay = Relay(post: post ?? bridge.post)
+    source = BuildSource(fetch: fetch ?? bridge.bundle)
+  }
+
   func start() {
-    guard monitor == nil else {
-      if !bench { link.start() }
-      return
-    }
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+    connect()
+    if !bench { link.start() }
+  }
+
+  func connect() {
+    guard monitor == nil else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp]) { [weak self] event in
       guard let self else { return event }
+      if let use = Gesture.use(event) { self.gesture.note(use) }
+      guard event.type == .keyDown || event.type == .keyUp else { return event }
       if event.keyCode == 100 && !self.host {  // F8
         if !event.isARepeat {
           if event.type == .keyDown { self.target = nil }
@@ -64,8 +86,7 @@ final class Room: ObservableObject {
       if self.bench {
         self.benchmark.score(text, milliseconds: elapsed)
       } else if let text, self.enabled && self.link.online {
-        self.game.dispatch("spark-transcript", ["text": text])
-        self.submit(text, target: self.target)
+        self.hear(text)
       } else {
         self.note = "Try again"
       }
@@ -74,14 +95,17 @@ final class Room: ObservableObject {
     if host && !Live.installed && ProcessInfo.processInfo.environment["WORKSHOP_BRIDGE_TOKEN"]?.isEmpty != false {
       note = "Bridge token missing"
     }
-    if !host, let saved = cache.read() { game.change(saved) }
+    if !host {
+      game.begin(with: receiver.saved())
+      if let saved = cache.read() { game.change(saved) }
+    }
     game.event = { [weak self] name, detail in
       guard let self else { return }
-      if name == "spark-mic", let held = detail["held"] as? Bool {
+      if name == "spark-mic", let held = detail["held"] as? Bool, !held || self.gesture.take(.talk) {
         if held { self.target = self.versioned(detail["target"]) }
         self.mic(held)
       }
-      if name == "spark-request", let text = detail["text"] as? String {
+      if name == "spark-request", let text = detail["text"] as? String, self.gesture.take(.request) {
         self.submit(text, target: self.versioned(detail["target"]))
       }
     }
@@ -90,7 +114,9 @@ final class Room: ObservableObject {
       self.preview.reset()
       self.canShare = false
       self.build = nil
-      self.reservations = nil
+      self.spending = nil
+      self.receiver.reset()
+      self.answer = nil
       self.speech.cancel()
       self.enabled = false
       self.recording = nil
@@ -111,12 +137,20 @@ final class Room: ObservableObject {
           if self?.preview.accept(data) == true { self?.link.send(GamePreview.ack) }
           return
         }
+        guard let self, !self.source.answer(data, send: { [weak self] in self?.link.send($0) }) else { return }
         guard let message = try? Message(peer: data) else { return }
-        self?.relay.accept(message)
+        self.relay.accept(message)
       }
     } else {
       link.onData = { [weak self] data in
         if data == GamePreview.ack { self?.preview.acknowledge(); return }
+        if let self, data.first == Pieces.marker {
+          if let build = self.receiver.accept(data, send: self.link.send) {
+            self.arrived = build
+            self.swap()
+          }
+          return
+        }
         if let update = try? JSONDecoder().decode(Update.self, from: data) { self?.apply(update) }
       }
     }
@@ -133,7 +167,18 @@ final class Room: ObservableObject {
     }
     RunLoop.main.add(pulse, forMode: .common)
     timer = pulse
-    link.start()
+  }
+
+  /// Practice acts on speech. A live builder is outside this Mac, so only undo, redo and cancel
+  /// go through by voice. Anything else has to be typed by the operator.
+  func hear(_ text: String) {
+    let words = text.lowercased().trimmingCharacters(in: CharacterSet.letters.inverted)
+    if spending != nil && !["undo", "undo that", "redo", "redo that", "cancel", "pause"].contains(words) {
+      note = "Type that one. Speech stays on this Mac."
+      return
+    }
+    game.dispatch("spark-transcript", ["text": text])
+    submit(text, target: target)
   }
 
   func submit(_ text: String, target: Any?) {
@@ -175,6 +220,44 @@ final class Room: ObservableObject {
     do { try cache.store(result.snapshot) } catch { note = "Offline save failed" }
   }
 
+  /// Play the build that matches the host's revision, or the app's own copy in practice.
+  private func follow(_ result: Reply) {
+    if result.bundle == game.build?.id {
+      arrived = nil
+      if !swapping { announce() }
+    } else if let id = result.bundle {
+      if arrived?.id == id { swap() } else { receiver.want(id, send: link.send) }
+    } else {
+      receiver.forget()
+      swap(home: true)
+    }
+  }
+  private func swap(home: Bool = false) {
+    guard !swapping, home || arrived != nil else { return }
+    swapping = true
+    let next = home ? nil : arrived
+    game.swap(to: next, started: { [weak self] in
+      self?.swapping = false
+      self?.announce()
+      self?.swap()
+    }) { [weak self] moved in
+      guard let self else { return }
+      if !moved { self.swapping = false; return }
+      self.arrived = nil
+      DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+        guard let self, self.swapping, self.game.build?.id == next?.id else { return }
+        self.swapping = false
+        self.note = "This build did not start. Choose Undo above."
+      }
+    }
+  }
+  private func announce() {
+    guard let result = answer, result.bundle == game.build?.id else { return }
+    answer = nil
+    game.dispatch("spark-reply", ["kind": result.kind, "say": result.say])
+    if args.contains("--speech") { speech.speak(result.say) }
+  }
+
   func apply(_ update: Update) {
     if !host {
       canShare = link.online && update.previewSupported == true && update.result != nil
@@ -183,7 +266,7 @@ final class Room: ObservableObject {
     }
     guard let result = update.result else {
       build = nil
-      reservations = nil
+      spending = nil
       recording = nil
       disable()
       note = "Bridge unavailable · check capture on host"
@@ -198,7 +281,7 @@ final class Room: ObservableObject {
       return
     }
     build = result.build
-    reservations = result.reservations
+    spending = result.spending
     displayedRevision = result.revision
     switch update.command {
     case "stop":
@@ -216,12 +299,14 @@ final class Room: ObservableObject {
       }
       if note == "Capture stopped" && recording != false { note = "" }
       restore(result)
+      if !host { follow(result) }
       if note == "Checking host" || note.hasPrefix("Bridge unavailable") { note = "" }
     default:
       guard !host else { return }
-      game.dispatch("spark-reply", ["kind": result.kind, "say": result.say])
-      if args.contains("--speech") { speech.speak(result.say) }
       restore(result)
+      // Hold "Ready!" until the new build is on screen.
+      answer = result
+      follow(result)
     }
   }
 }
@@ -272,6 +357,8 @@ struct Controls: View {
               room.note = "Check Login Items in Settings"
             } catch { room.note = "Login registration failed · check Login Items" }
           }
+          // Outside the game, so it works even if a build breaks the controls inside it.
+          Button("Undo") { room.submit("undo", target: nil) }.disabled(!room.enabled)
           Button("Cancel build") { room.send(.cancel) }.disabled(!link.online)
         }
       }
@@ -290,11 +377,9 @@ struct Controls: View {
         VStack(spacing: 0) {
           if Live.installed {
             HStack {
-              Text("Live Workshop · Astra 6.3").font(.title2.bold())
+              Text("Live Workshop" + (room.spending.map { " · " + $0.builder } ?? "")).font(.title2.bold())
               Spacer()
-              if let used = room.reservations {
-                Text("\(used) of 10 attempts reserved · $5 limit")
-              }
+              if let spending = room.spending { Text(spending.line) }
               LiveControls(room: room, link: room.link, live: live)
             }.padding()
           }

@@ -75,7 +75,7 @@ function pathsOf(toolName: string, input: Record<string, unknown>): string[] | n
 
 /** Decide one tool call. Anything that isn't a known file tool or our own run_tests is refused. */
 export function checkToolCall(root: string, toolName: string, input: unknown): GuardResult {
-  if (toolName === 'mcp__workshop__run_tests') return { allow: true };
+  if (toolName === 'mcp__workshop__run_tests' || toolName === 'mcp__workshop__look') return { allow: true };
   const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const paths = pathsOf(toolName, args);
   if (paths === null) return { allow: false, reason: `The Workshop doesn't use ${toolName}.` };

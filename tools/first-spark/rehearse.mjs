@@ -1,11 +1,14 @@
 // Private synthetic walk-through. Never connect to a recorder or a provider.
-import {mkdtempSync,rmSync} from 'node:fs';
+import {appendFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
+import {inflateRawSync} from 'node:zlib';
+import {see} from '../workshop/src/agent.ts';
 import {createEngine} from '../workshop/src/engine.ts';
+import {meter} from '../workshop/src/meter.ts';
 import {prepare} from './session.mjs';
 import {makeBridge} from './bridge.mjs';
 
@@ -60,6 +63,43 @@ try {
   assert.deepEqual(reopened.scene,edited.scene);
   assert.equal((await reopened.turn('undo')).kind,'paused');
   reopened.close();
+
+  // The code-writing route with a scripted builder: real sandbox, build, browser and history.
+  const builder={name:'Scripted',maxUsd:1,async build(game,text) {
+    // Types and unit tests pass either way. Only opening the game can catch the crash.
+    appendFileSync(join(game,'src/main.ts'),text.includes('crash') ? "\nthrow new Error('fixture');\n"
+      : "\ndocument.body.dataset.change = 'rehearsal-marker';\n");
+    return {say:'Done!',usd:0.2,tokens:{input:0,cached:0,output:0},models:[]};
+  }};
+  const code=prepare('code',{directory});
+  const coded=await createEngine({...code,builder,meter:meter(join(directory,'spending'),5)});
+  bridge=makeBridge({engine:coded,token,studio:{async post(){},async recording(){return false}}});
+  bridge.server.listen(0,'127.0.0.1');
+  await once(bridge.server,'listening');
+  bridge.resume();
+  const download=async id=>{
+    const res=await fetch('http://127.0.0.1:'+bridge.server.address().port+'/console',
+      {method:'POST',headers:{authorization:'Bearer '+token},body:JSON.stringify({kind:'bundle',id})});
+    assert.ok(res.ok);
+    return JSON.stringify(JSON.parse(inflateRawSync(Buffer.from(await res.arrayBuffer())).toString()));
+  };
+  const before=await send('status');
+  assert.ok(!(await download(before.bundle)).includes('rehearsal-marker'));
+  const marked=await send('request','Add a marker');
+  assert.equal(marked.kind,'change',marked.say);
+  assert.ok((await download(marked.bundle)).includes('rehearsal-marker'));
+  assert.equal((await send('request','Please crash')).kind,'error');
+  assert.equal((await send('status')).bundle,marked.bundle);
+  assert.equal((await send('request','undo')).bundle,before.bundle);
+  assert.equal((await send('request','redo')).bundle,marked.bundle);
+  assert.equal((await send('status')).spending.spentUsd,0.4);
+  console.log('Scripted code change built, refused when broken, undone and redone.');
+  // What a showpiece builder sees when it plays its own work.
+  const seen=await see(code.gameDir,{stand:{x:0,z:3},keys:[{code:'Space',at:100,hold:100}],shots:[0,400]});
+  assert.deepEqual(seen.content.map(part=>part.type),['text','image','image'],seen.content[0].text);
+  assert.match(seen.content[0].text,/No errors/);
+  assert.notEqual(seen.content[1].data,seen.content[2].data);
+  console.log('Showpiece look played the game and returned pictures.');
   console.log('Private synthetic rehearsal passed. No hardware, speech, provider or recording evidence.');
 } finally {
   await bridge?.close();

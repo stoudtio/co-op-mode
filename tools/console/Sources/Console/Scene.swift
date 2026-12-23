@@ -51,11 +51,8 @@ struct Snapshot: Codable, Equatable {
 
 struct Cache {
   let file: URL
-  init(
-    reveal: Bool,
-    directory: URL = FileManager.default.urls(
-      for: .applicationSupportDirectory, in: .userDomainMask)[0]
-  ) {
+  static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+  init(reveal: Bool, directory: URL = Cache.home) {
     file = directory.appendingPathComponent(
       "WorkshopCache/" + (reveal ? "game.json" : "training.json"))
   }

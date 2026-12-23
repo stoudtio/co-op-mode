@@ -1,53 +1,53 @@
-# First Spark Workshop host
+# The Workshop
 
-Use [createEngine](src/engine.ts) from the supervised host. The original typed CLI below remains separate. On macOS, install dependencies with `npm ci` here and in the session's game directory. Supply a clean, dedicated Git checkout on a `workshop/<name>` branch. Use one engine per session.
+The host behind the paired console. Someone types what the Co-designer asked for, an AI writes the game code, and a checked build appears on the MacBook. Undo and redo are instant and free. For setup and launch see the [First Spark guide](../first-spark/README.md).
 
-```ts
-import { createEngine } from './src/engine.ts';
+## From request to playable build
 
-const engine = await createEngine({ repo, gameDir, synthetic: true });
-engine.resume(); // parent control only
-const target = { id: 'floor', point: { x: 0, y: 0, z: 0 }, version: engine.revision };
-await engine.turn('build a trampoline', target);
-await engine.turn('make it bounce ten times higher');
-await engine.turn('undo');
-engine.close();
-```
+1. [`createEngine`](src/engine.ts) takes one request at a time. Undo, redo, pause, cancel and the trampoline are handled locally.
+2. The builder gets its own copy of the current game, the request, the spot being pointed at and the last few requests that still stand. The recent requests are kept in memory only.
+3. Only allowed files move from that copy to a clean one: `src/`, `specs/`, `public/`, `index.html` and `ASSETS.md`.
+4. The clean copy must pass types and every unit test, build, and [open in a browser](src/look.ts) for a second with no errors and its Workshop controls in place. Anything else keeps the game as it was.
+5. The change becomes one Git commit with a generic subject on the private session branch. Local refs under `refs/workshop/` keep the start, every change and both futures after an undo. “Redo other” picks the other future.
+6. The console [fetches the build by its hash](../console/README.md#offline-and-transport-behavior) and swaps it in with the player in place.
 
-- The engine starts paused on every open. Only the host can resume. Pause, cancel and close abort active and queued work. Pause on disconnect. Close is permanent.
-- Each result includes `kind`, `say`, `bounce`, `pad`, `scene` and `revision`. Use `engine.bounce`, `engine.pad`, `engine.scene` and `engine.revision` to reconnect. Studio can read `engine.synthetic` and the persistent `engine.reservations` count (0–10). Global turns omit the target. Points can identify a floor, platform or block. Send the displayed Git revision as `version` to reject stale targets. Placement and player position stay in the game. Apply bounce through the local change event without refreshing the page.
-- Trampoline actions are place, boost, reset bounce and remove. Unknown speech stays local. The provider receives a trampoline action and current bounce or a structured creation request, plus fixed instructions and schema. It cannot choose a file, run commands or supply spoken text.
-- Each proposed setting is tested against a private copy of the tracked game and cloned dependencies under the macOS sandbox. The host accepts only a complete passing Vitest report and the exact expected setting. Only `src/game/workshop.json` in the game can change. Keep game tests and dependencies installed from a trusted revision.
-- Each accepted commit has a generic subject and a random event ID. Local Git refs under `refs/workshop/` preserve the base, events and preferred redo edges. Say “redo” for the last undone change or “redo other” for the other future. Typed `redo 2`, `redo 3` and so on select additional alternatives. Reopen the same checkout and branch to recover history and spending. Preserve the local Git directory. A fresh clone omits local session metadata.
+The engine opens paused, and only the host can resume it. Pause, cancel and disconnect drop unfinished work.
 
-## Building groups
+## Who builds
 
-Try “build two spinning red rings”, “add a floating rocket here”, “make it bigger”, “paint group one purple”, “move group two up” and “remove group one”. Each creation gets a local group number. “It” selects the last created or changed group. Removal is local. The [vocabulary and schema](src/scene.ts) define supported objects, colors, sizes, directions and effects. Unrecognized words reject the whole creation request. Only canonical design fields and the selected group’s relative geometry go to Astra. Pointing coordinates stay local. Without a point, creation starts at the origin.
+The operator picks one before starting. Neither ever takes over from the other.
 
-The game file keeps `bounce`, an optional trampoline position `pad` and an optional `scene` array, empty by default. Up to eight groups share 24 solids with at most eight solids each. Each solid has a center in world space, full dimensions, uppercase hex color, Y spin in radians per second, vertical sine amplitude (`bob`) and angular speed, and upward launch velocity (`spring`). Zero disables an effect. The host checks bounds again after local placement. Synthetic mode uses primitive stand-ins for composite objects. It exercises the same staging path.
+- **Opus 5.6** at low effort, on the Workshop's own Anthropic key.
+- **Astra 6.3** as a backup, through the Codex sign-in on the host Mac. It isn't billed per change.
 
-## Provider gate
+In the ten-request comparison (one run each, 2026-12-22) all three passed ten of ten:
 
-Use synthetic mode for rehearsal. Live mode requires a supervising operator and a dedicated host project. The host parses commands locally and checks the final payload against a strict schema before serialization. It allows trampoline actions and bounce state, predefined design options, and up to eight relative shapes for an edit. Unknown fields, raw text, group identifiers and nonzero edit origins are rejected. The adapter sends no audio, transcript, user ID or pointer target. No fallback model is configured.
+| Builder | Median | Slowest | Within 60 s | Cost |
+| --- | --- | --- | --- | --- |
+| Opus 5.6, medium | 55 s | 96 s | 7 | $2.71 |
+| Opus 5.6, low | 47 s | 91 s | 8 | $2.37 |
+| Astra 6.3, medium | 43 s | 68 s | 8 | ChatGPT plan |
 
-This limits the data sent. It cannot promise anonymity. The provider receives account, network and timing metadata. Even with `store: false`, standard abuse monitoring may retain content for up to 30 days, with exceptions. Review [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data) and [under-18 guidance](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance). If a session could disclose personal data, stay in practice. Any future feature that processes personal data requires a separate privacy review and verified Zero Data Retention before use. Keep the current schema closed even on a project with ZDR.
+An instruction to plan briefly and skip new tests was added after that. Three of the slowest Opus requests were run once more with it: the door took 65 s, the robot 53 s and the volcano 50 s. These are typed runs on the host Mac. They do not pass the spoken two-Mac gate.
 
-The [Live Workshop launcher](../first-spark/README.md) requires confirmation of supervision and standard rates up to $8 input and $40 output per million tokens. It checks model access separately. The request is limited to 16 KiB including the schema. Estimating one token per byte plus 8,192 tokens for service overhead and up to 2,048 output tokens gives $0.279 per call at those rates. This is a conservative estimate. Project budget alerts do not enforce a spending cap. If any condition is uncertain, leave live use disabled. The host requires both an explicit `apiKey` and the operator attestation `WORKSHOP_ASTRA_VERIFIED=supervised-game-only-and-cost`. The flag records a manual decision. It cannot verify account settings or pricing.
+## Spending
 
-Ten exclusive, non-refundable $0.50 reservations limit the host to a local $5 reservation budget per session branch, including failures and cancellations after reservation. Synthetic mode exercises the same counter with no real charges. Local commands and requests rejected before dispatch are free. A proposal that returns unchanged geometry still uses a reservation. The counter survives undo and restart under the Git common directory. Never include keys or requests in shell arguments, Git, or recordings.
+Each Opus change may cost about $1 at most. The [meter](src/meter.ts) records that maximum first and replaces it with the actual cost when the change finishes. A change stopped partway stays at $1, because its real cost is unknown. A [showpiece](#showpiece) may cost about $4 in the same way. All sessions on this Mac share one daily limit, $5 unless the operator picks $10 or $20. It resets at local midnight. At the limit only undo, redo and the trampoline still work. Records are in `~/Library/Application Support/Co-op Mode/spending`. This is a local guard. Also set a monthly limit in the Claude Console.
 
-Run `npm run typecheck && npm test` here. These checks do not establish live provider access, player position retention, or the paired-Mac timing gate.
+## Showpiece
 
----
+For a moment that should look its best. The operator switches it on in the host app for one change, and it switches itself off once that change starts. Opus then works at high effort for up to 15 minutes. It gets one more tool, `look`, which plays the build in the browser check below and returns up to four pictures, so it can see and fix its own work. In one side-by-side test, the same slow-motion water balloon took 69 seconds and $0.39 as an ordinary change, and 7 minutes and $1.59 as a showpiece. Astra has no showpiece mode.
 
-# The Workshop CLI prototype
+## What leaves the Mac
 
-This is the original typed Claude prototype. Use synthetic requests only. The prototype sends typed text to Claude and now uses generic commit subjects. The [First Spark plan](../../docs/architecture.md) replaces this path with a supervised Astra host and a paired console. The instructions below describe the prototype only. First Spark does not require an Anthropic key.
+The typed request, the recent typed requests, the pointed-at coordinates and the game code go to the chosen provider. A showpiece also sends pictures of the game it plays on the host, never of a person or a screen. Nothing checks that text for personal information, so an adult types it and leaves out names and personal details. The operator confirms this before every live session. Audio, recordings and drawings are never sent, and the console refuses to pass recognized speech to a live builder.
 
-## What it does
+Opus 5.6 requires 30-day retention. Astra follows the data settings of the ChatGPT account. Sending the Co-designer's own speech would need a separate privacy decision first.
 
-- **Agent:** Claude Agent SDK, Sonnet 5.5 with Haiku 5.5 as fallback.
-  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool. No Bash and no web.
+## Limits on the AI
+
+- **Agent:** Claude Agent SDK, Opus 5.6 at low effort with Opus 5.5 as fallback.
+  - **Tools:** Read, Edit, Write, Glob and Grep, plus one `run_tests` tool that checks types and runs the unit tests. A showpiece adds `look`. No Bash and no web.
   - **Locks:** `permissionMode: "dontAsk"`, `settingSources: []`, and no saved transcripts (`persistSession: false`).
   - **Path guard:** a PreToolUse hook (`src/guard.ts`, set to block if the hook itself fails) refuses any path outside `games/iron-foundry/`, any symlink that leads outside it, and `node_modules`, `.git` and build folders, whatever their case. Globs may use only plain characters.
   - **Writes:** only to `src/`, `specs/`, `public/`, `index.html` and `ASSETS.md`. `package.json`, the lockfile and every config stay read-only, because they run as tooling outside the browser.
@@ -55,18 +55,33 @@ This is the original typed Claude prototype. Use synthetic requests only. The pr
   - They can't read anything under `/Users` except the game.
   - They can write only to Vite's caches and their scratch folder.
   - Tests get no network; the dev server can only listen on localhost.
-- **Session:** a worktree at `../co-op-mode-workshop-YYYY-MM-DD` on branch `workshop/YYYY-MM-DD`, with one commit per turn. Only changes under `games/iron-foundry/` are committed. That branch reaches `main` only through a PR Jason approves.
-- **Undo and redo:** "undo that", "go back", "redo" and "put it back" are handled by the Workshop and never reach the model. Undo can't go past the session start.
-- **Pause:** Jason's control. While paused, nothing reaches the agent.
-- **Key:** it runs only on its own key, `WORKSHOP_ANTHROPIC_API_KEY`, and never falls back to another key. Each session also has a $5 cap through `maxBudgetUsd`.
-- **Replies:** spoken by the local macOS voice (`say`).
+- **Browser check:** Chromium with its own sandbox on, the MacBook app's page rules, no service workers or extra windows, and no route to anything but the build itself.
+- **Key:** Opus runs only on its own key and an empty configuration folder, so a bad key fails instead of using someone's sign-in.
+- **Astra:** Codex has a shell, so a permission profile limits it to system files, Node and the game copy, with no network.
+- **Known gap:** the AI can edit the game's tests along with the game. The browser check and undo are the backstop.
+- **Log:** why a change was refused goes to `workshop.log` under Application Support → Co-op Mode. It never holds a request or a key.
 
-## Not yet
+## Practice
 
-- **Speech to text:** hold-to-talk is waiting for the engine benchmark (#32). For now, type what the Co-designer says.
-- **The 60-second check:** requires ten spoken changes on the paired Macs with Astra. A typed run cannot qualify.
+Practice (`synthetic: true`) uses no AI. It understands a [fixed word list](src/scene.ts), such as “build two spinning red rings”, “make it bigger” and “remove group one”, and stores up to 24 simple shapes in `src/game/workshop.json`.
 
-## Run
+## Compare Opus and Astra
+
+Ten made-up requests, each on a fresh copy of the committed game. Both builders get the same guide. Only allowed files reach the clean copy that is graded: types, unit tests, sandboxed build, browser errors and measured jump heights.
+
+```sh
+npm run bench -- --who astra --out <dir>
+npm run bench -- --who opus --out <dir>   # needs WORKSHOP_ANTHROPIC_API_KEY, stops at $5
+npm run bench -- --view <dir>             # judge each pair without seeing who built it
+```
+
+- Run them one after the other when they share a folder. Results stay outside the repo.
+- Astra runs through the local Codex sign-in, as Jason's own development work. Its dollar figure is what the same tokens would cost on the API.
+- The two use different harnesses. Codex has a sandboxed shell. The Workshop agent has file tools and one test tool. Compare speeds with that in mind.
+
+## The typed prototype
+
+The original command line version, separate from the paired host. It uses a dated worktree and the Vite dev server.
 
 ```sh
 cd tools/workshop

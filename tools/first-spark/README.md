@@ -26,20 +26,21 @@ Transfer only the universal `tools/console/.build/WorkshopConsole.app` to Applic
 
 1. Open the app normally. The practice room must appear. Leave the speech option off initially.
 2. Pair both apps on a trusted local network. Enter the six digits from the console on Jason’s host and approve. Keep the code out of recordings. On the host enter **enable**.
-3. Click the floor, choose **Type**, and try “Build a trampoline here”, “Make it bounce ten times higher”, then Undo and Redo. Test a spinning red cube and a change to its size. The host supports a bounded vocabulary and up to 24 solids. Composite shapes in synthetic mode are stand-ins. This is not general-purpose code generation.
+3. Click the floor, choose **Type**, and try “Build a trampoline here”, “Make it bounce ten times higher”, then Undo and Redo. Test a spinning red cube and a change to its size. The host supports a bounded vocabulary and up to 24 solids. Composite shapes in synthetic mode are stand-ins. Real game code needs Live Workshop below.
 4. Test pause, cancel, restart, loss of connection and offline Play. Verify the console stops accepting edits until enabled again. Verify the recording indicator and immediate stop in a separate authorized solo run. A missing Studio connection displays unknown capture state.
 5. See the [native guide](../console/README.md) for local speech, the benchmark, login and private reveal launch. For solo testing only, match the reveal app to `node tools/first-spark/host.mjs solo --synthetic reveal`. Keep the real opening out of practice and reset the save before filming.
 
 ## Live Workshop on the host Mac
 
-Install once from a reviewed checkout with Node 24, Xcode, the 1Password CLI and Workshop dependencies installed. Run `tools/first-spark/install-live.sh`. It creates a locally signed app in your Applications folder and prepares the separate `live-training-first-spark` session. Leave the console on the MacBook unchanged. The installer refuses to overwrite an existing app.
+Install from a reviewed checkout with Node 24, Xcode and the 1Password CLI by running `tools/first-spark/install-live.sh`. It creates a locally signed app in your Applications folder, prepares the separate `live-training-code` session and installs the Chromium version used to check builds. The installer refuses to overwrite an existing app. The MacBook needs a console app from the same version, because older ones can't receive builds.
 
-1. Review the [game-only data policy](../workshop/README.md#provider-gate). Use a supervised session with a dedicated operator project. Stay in practice if personal data could reach the provider, including through a linked user identifier. Check [standard pricing](https://developers.openai.com/api/docs/models/gpt-6.3-astra) against the displayed limits.
-2. Quit Workshop Host on the host Mac with Command-Q. Practice and Live Workshop share one port. They keep separate histories, so the practice scene will be replaced on the console while connected to live.
-3. Open **Live Workshop**. Confirm supervision and pricing and choose **Start paused**. Unlock 1Password if prompted. The app reads the concealed credential of the API Credential item named **Workshop – OpenAI API key (First Spark)** from the Private vault. It checks model access with a metadata lookup. Approval lasts at most four hours.
-4. Wait for **Connected**. Choose **Enable Create** on the host only. Try a typed game change in training. Choose **Pause** to stop creation or quit the app to end the host. Recording is independent.
+1. Read [what leaves the Mac](../workshop/README.md#what-leaves-the-mac).
+2. Save the Workshop's Anthropic key in the Private vault as an API Credential named **Workshop – Claude API key**.
+3. Quit Workshop Host with Command-Q. Practice and Live Workshop share one port and keep separate histories.
+4. Open **Live Workshop**. Choose the builder and today's spending limit, confirm supervision and choose **Start paused**. Unlock 1Password if prompted. It checks access to the model, then builds and opens the game once.
+5. Wait for **Connected** and choose **Enable Create**. On the MacBook choose **Type** and ask for a change. Most take under a minute.
 
-Relaunching preserves the same game and reservations. When all ten are used, only local operations such as undo remain available. No key, vault session or API budget controls belong on the MacBook.
+Change **Daily limit** at any time. Switch on **Showpiece** to make the next change [look its best](../workshop/README.md#showpiece), for up to 15 minutes and $4. Relaunching keeps the same game and today's spending. No key belongs on the MacBook. The approval ends after four hours.
 
 For a read-only preview, select **Share game** on the updated MacBook after connection. See [Director view](../console/README.md#director-view) for privacy, limits and testing. The host can display the game while Create stays paused.
 
@@ -48,7 +49,7 @@ For a read-only preview, select **Share game** on the updated MacBook after conn
 - [Studio Zero](../control-plane/README.md) runs on port 4180. Use its source checklist before capture. [Episode 0](../../episodes/00/run-of-show.md) can use plain OBS footage imported later.
 - [Studio Editor](../studio-editor/README.md) runs on port 4181. For a continuous take use **Prepare for Studio Editor**. Verify splits and recovered times by hand. Review in a second local window. The local reviewer controls assume trusted people at the desk.
 - For on-device editor transcription install whisper.cpp 1.9.6, ffmpeg and Python 3.11+. Run `tools/first-spark/install-model.sh`, `python3 tools/first-spark/configure-editor.py` and `python3 -B tools/first-spark/check-speech.py`. The last command uses a temporary generated clip. This does not select the console recognition engine.
-- Keep provider settings out of the repo. Before replacing `--synthetic` with `--live`, verify access, retention and costs per the [host requirements](../workshop/README.md). The separate command-line host reads WORKSHOP_OPENAI_API_KEY. The Live Workshop app reads only 1Password. Ten local reservations represent a ceiling estimate, not an invoice. Check actual costs independently.
+- Keep provider settings out of the repo. The Live Workshop app reads its key only from 1Password. For a live reveal room, `host.mjs <name> --live reveal` reads `WORKSHOP_ANTHROPIC_API_KEY` and needs `WORKSHOP_APPROVED=supervised-no-personal-details`.
 - [Pages](../release/README.md) requires a separate release decision. Never publish the native bundle, local library, recordings, development history or private console build.
 
 ## Sign-off still required

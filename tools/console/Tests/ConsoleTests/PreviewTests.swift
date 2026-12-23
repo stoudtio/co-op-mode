@@ -59,9 +59,12 @@ final class PreviewTests: XCTestCase {
       XCTAssertFalse(preview.accept(bad))
       XCTAssertNil(preview.image)
     }
-    let json = #"{"kind":"status","say":"","bounce":0,"enabled":true,"recording":false,"recordingKnown":true,"scene":[],"reservations":2,"build":{"kind":"change","elapsedMs":1902}}"#
+    let json = #"{"kind":"status","say":"","bounce":0,"enabled":true,"recording":false,"recordingKnown":true,"scene":[],"spending":{"builder":"Opus 5.6","spentUsd":1.25,"limitUsd":5},"build":{"kind":"change","elapsedMs":1902}}"#
     let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
     XCTAssertEqual(reply.build?.elapsedMs, 1902)
+    XCTAssertNil(reply.spending?.showpiece)
+    let on = json.replacingOccurrences(of: #""limitUsd":5"#, with: #""limitUsd":5,"showpiece":true"#)
+    XCTAssertEqual(try JSONDecoder().decode(Reply.self, from: Data(on.utf8)).spending?.showpiece, true)
     XCTAssertEqual(reply.build?.title, "Built")
     XCTAssertEqual(BuildInfo(kind: "arbitrary", elapsedMs: 0).title, "Unknown")
   }

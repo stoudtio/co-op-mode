@@ -91,7 +91,7 @@ test('voice pause takes priority over queued builds and only host can re-enable'
   assert.equal((await bridge.dispatch({kind:'request',text:'resume'})).enabled,false);
 });
 
-test('build timing follows the engine turn and freezes alongside reservations',async t=>{
+test('build timing follows the engine turn and freezes alongside spending',async t=>{
   let clock=0;
   const {bridge,engine,studio}=setup(t,()=>clock);
   const status=()=>bridge.dispatch({kind:'status'});
@@ -102,15 +102,15 @@ test('build timing follows the engine turn and freezes alongside reservations',a
   bridge.resume();
   const pending=bridge.dispatch({kind:'request',text:'fixture'});
   await Promise.resolve();
-  engine.reservations=2;
+  engine.spending={builder:'Fixture',spentUsd:0.5,limitUsd:5};
   clock=12;
   const running=await status();
   assert.deepEqual(running.build,{kind:'building',elapsedMs:12});
-  assert.equal(running.reservations,2);
+  assert.equal(running.spending.spentUsd,0.5);
   clock=30;
   release.resolve({kind:'change',say:'fixture response'});
   const reply=await pending;
-  assert.equal(reply.reservations,2);
+  assert.equal(reply.spending.spentUsd,0.5);
   assert.deepEqual(reply.build,{kind:'change',elapsedMs:30});
   assert.deepEqual((await status()).build,reply.build);
   await bridge.dispatch({kind:'disconnect'});
@@ -147,4 +147,27 @@ test('unexpected results and exceptions expose only safe error diagnostics',asyn
     assert.deepEqual(reply.build,{kind:'error',elapsedMs:0});
     assert.doesNotMatch(JSON.stringify(reply),/fixture text/);
   }
+});
+
+test('the finished game needs the token and its exact hash, and never rides in a status reply',async t=>{
+  const {bridge,engine,token}=setup(t);
+  bridge.server.listen(0,'127.0.0.1');
+  await once(bridge.server,'listening');
+  const get=(id,key=token)=>fetch('http://127.0.0.1:'+bridge.server.address().port+'/console',
+    {method:'POST',headers:{authorization:'Bearer '+key},body:JSON.stringify({kind:'bundle',id})});
+  assert.equal((await get('one')).status,404);
+  engine.bundle={id:'one',data:Buffer.from('game bytes')};
+  assert.equal((await get('one','wrong')).status,403);
+  assert.equal((await get('two')).status,404);
+  assert.equal(await (await get('one')).text(),'game bytes');
+  const status=await bridge.dispatch({kind:'status'});
+  assert.equal(status.bundle,'one');
+  assert.ok(!JSON.stringify(status).includes('data'));
+});
+
+test('a failed change can explain itself in the engine’s own words',async t=>{
+  const {bridge,engine}=setup(t);
+  bridge.resume();
+  engine.turn=()=>({kind:'error',say:'That took too long.'});
+  assert.equal((await bridge.dispatch({kind:'request',text:'fixture'})).say,'That took too long.');
 });

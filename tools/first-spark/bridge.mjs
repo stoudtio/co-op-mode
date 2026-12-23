@@ -51,7 +51,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
     try { state = await studio.recording(); } catch { state = null; }
     const build = buildStarted === null ? lastBuild :
       {kind:'building',elapsedMs:Math.max(0,now()-buildStarted)};
-    return {kind,say,room,...(build ? {build:{...build}} : {}),reservations:engine.reservations,pad:engine.pad,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
+    return {kind,say,room,...(build ? {build:{...build}} : {}),...(engine.spending ? {spending:engine.spending} : {}),...(engine.bundle ? {bundle:engine.bundle.id} : {}),pad:engine.pad,bounce:engine.bounce,scene:engine.scene??[],enabled,recording:state===true,recordingKnown:typeof state==='boolean',revision:engine.revision};
   }
   async function dispatch(message) {
     if (!message || !commands.has(message.kind)) throw Error('Unknown command');
@@ -63,7 +63,9 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
       return status(confirmed?'stopped':'unconfirmed',confirmed?'Recording is off.':'Check recording on the host.');
     }
     if (kind==='status') {
-      const usage=Number.isInteger(engine.reservations) ? {reservations:engine.reservations,synthetic:engine.synthetic} : {};
+      const {spending}=engine;
+      const usage=spending ? {spentUsd:spending.spentUsd,limitUsd:spending.limitUsd,synthetic:false} :
+        engine.synthetic ? {spentUsd:0,limitUsd:0,synthetic:true} : {};
       studio.heartbeat?.(usage).catch(()=>{});
       return status();
     }
@@ -74,7 +76,7 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
       return status('cancelled','Cancelled.');
     }
     if (!enabled) return status('paused','Ask to start Create.');
-    if (typeof text!=='string' || !text.trim() || text.length>512) throw Error('Invalid request');
+    if (typeof text!=='string' || !text.trim() || text.length>2000) throw Error('Invalid request');
     const local=text.trim().toLowerCase().replace(/[.!?]+$/, '');
     if (local==='pause') {
       pause();
@@ -106,7 +108,8 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
         // model response or source text belongs on the production timeline.
         try { await studio.post(event(tag)); } catch { /* local play still works */ }
       }
-      return status(outcome,outcome==='error'?'That change did not work.':result.say);
+      // Only the engine's own error wording is safe to show. It never quotes a provider.
+      return status(outcome,outcome===result?.kind?result.say:'That change did not work.');
     });
     queue=task.catch(()=>{});
     return task;
@@ -129,6 +132,13 @@ export function makeBridge({engine, token, studio, room = "training", now = Date
         parts.push(chunk);
       }
       const message=JSON.parse(Buffer.concat(parts).toString());
+      if (message?.kind==='bundle') {
+        // The finished game, by hash. The host app passes it to the console in pieces.
+        const {bundle}=engine;
+        if (!bundle || bundle.id!==message.id) return send(404);
+        res.writeHead(200,{'content-type':'application/octet-stream','cache-control':'no-store'});
+        return res.end(bundle.data);
+      }
       send(200,await dispatch(message));
     } catch { send(400); }
   });

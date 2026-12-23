@@ -1,18 +1,17 @@
 import { z } from 'zod';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { promisify } from 'node:util';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { clone } from './files.ts';
 import { checkPath } from './guard.ts';
 import { GAME_PATH } from './history.ts';
 import { scene, type Scene } from './scene.ts';
-import { settings, type Bounce } from './astra.ts';
+import { settings, type Bounce } from './trampoline.ts';
 import { runTestsSandboxed } from './sandbox.ts';
 
-const copyModules = promisify(execFile);
 const setting = 'src/game/workshop.json';
 const path = GAME_PATH + '/' + setting;
 const identity = { GIT_AUTHOR_NAME: 'Workshop', GIT_AUTHOR_EMAIL: 'workshop@localhost',
@@ -63,32 +62,13 @@ export function revisions(repo: string, gameDir: string) {
   let current = read(head);
   if (!savedBase) git(['update-ref', baseRef, base, '']);
 
-  // Ten non-refundable 50-cent reservations per session, including interrupted
-  // requests. Exclusive creation also handles two hosts opening the same branch.
-  const dir = join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']), 'workshop-budget', id);
-  function reservations() {
-    let used = 0;
-    for (let i = 0; i < 10; i++) if (existsSync(join(dir, String(i)))) used++;
-    return used;
-  }
-  function reserve() {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    for (let i = 0; i < 10; i++) {
-      try {
-        writeFileSync(join(dir, String(i)), '', { flag: 'wx', mode: 0o600 });
-        return true;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
-    }
-    return false;
-  }
-
   // The publication step is synchronous. No pause or cancellation can land
   // between the final check and the Git transaction. Never reset unrelated files.
   function publish(next: string, extra: string) {
     const value = read(next);
-    check(git(['diff', '--name-only', head, next]) === path);
+    const changed = git(['diff', '--name-only', '--no-renames', '-z', head, next]).split('\0').filter(Boolean);
+    check(changed.length && changed.every(name => name.startsWith(GAME_PATH + '/') &&
+      checkPath(game, name.slice(GAME_PATH.length + 1), true).allow));
     clean();
     git(['read-tree', '-m', '-u', head, next]);
     try {
@@ -101,39 +81,56 @@ export function revisions(repo: string, gameDir: string) {
     current = value;
   }
 
-  async function stage(bounce: Bounce, items: Scene, signal: AbortSignal, placement = current.pad) {
+  // Make a change in a private copy of the current game, check it there, then publish it as
+  // one undoable step. `make` returns the game files it changed. `verify` throws to refuse them.
+  async function stage(signal: AbortSignal, make: (copy: string, dir: string) => Promise<string[]>, verify: (copy: string) => Promise<void>) {
     clean();
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'spark-')));
     try {
       const index = join(dir, 'index');
       const copy = join(dir, GAME_PATH);
-      const file = join(copy, setting);
       git(['read-tree', head], undefined, index);
       const files = git(['ls-files', '-z', '--', GAME_PATH], undefined, index);
       check(!git(['ls-files', '-s', '--', GAME_PATH], undefined, index).match(/^(120000|160000) /m));
       git(['checkout-index', '--prefix=' + dir + sep, '-z', '--stdin'], files, index);
-      mkdirSync(join(copy, 'src/game'), { recursive: true });
-      check(checkPath(copy, setting, true).allow);
-      const bytes = JSON.stringify(state.parse({ bounce, pad: bounce ? placement : undefined, scene: items.length ? items : undefined })) + '\n';
-      writeFileSync(file, bytes);
       const modules = join(game, 'node_modules');
       check(lstatSync(modules).isDirectory());
-      await copyModules('/bin/cp', ['-cR', modules, copy], { env: {}, signal });
+      await clone(modules, copy, signal);
       signal.throwIfAborted();
-      const result = await runTestsSandboxed(copy, signal);
+      const changed = await make(copy, dir);
       signal.throwIfAborted();
-      check(result.ok && readFileSync(file, 'utf8') === bytes);
-      const blob = git(['hash-object', '-w', '--stdin'], bytes);
-      git(['update-index', '--add', '--cacheinfo', '100644', blob, path], undefined, index);
+      if (!changed.length) return false;
+      const hash = (name: string) => {
+        check(checkPath(copy, name, true).allow);
+        const file = join(copy, name);
+        return existsSync(file) && git(['hash-object', '-w', '--no-filters', '--', file]);
+      };
+      const blobs = new Map(changed.map(name => [name, hash(name)]));
+      await verify(copy);
+      signal.throwIfAborted();
+      for (const [name, blob] of blobs) {
+        check(hash(name) === blob);
+        if (blob) git(['update-index', '--add', '--cacheinfo', '100644', blob, GAME_PATH + '/' + name], undefined, index);
+        else git(['update-index', '--force-remove', '--', GAME_PATH + '/' + name], undefined, index);
+      }
       const tree = git(['write-tree'], undefined, index);
       const event = randomUUID();
       const next = git(['commit-tree', tree, '-p', head, '-m', 'Workshop change', '-m', 'Event: ' + event]);
       publish(next, 'create ' + events + event + ' ' + next);
+      return true;
     } finally {
       // Cleanup errors cannot turn a successful publication into a failed reply.
       await rm(dir, { recursive: true, force: true, maxRetries: 2 }).catch(() => undefined);
     }
   }
+
+  /** Change only the settings file: the trampoline and, in practice, simple shapes. */
+  const set = (bounce: Bounce, items: Scene, signal: AbortSignal, placement = current.pad) => stage(signal, async copy => {
+    mkdirSync(join(copy, 'src/game'), { recursive: true });
+    check(checkPath(copy, setting, true).allow);
+    writeFileSync(join(copy, setting), JSON.stringify(state.parse({ bounce, pad: bounce ? placement : undefined, scene: items.length ? items : undefined })) + '\n');
+    return [setting];
+  }, async copy => check((await runTestsSandboxed(copy, signal)).ok));
 
   function undo() {
     if (head === base) return false;
@@ -156,7 +153,9 @@ export function revisions(repo: string, gameDir: string) {
     publish(next, `update ${refs}/preferred/${head} ${next}`);
     return true;
   }
-  return { get head() { return head; }, get bounce() { return current.bounce; },
-    get pad() { return pad(); }, get scene() { return structuredClone(current.scene ?? []); }, get reservations() { return reservations(); },
-    clean, reserve, stage, undo, redo, futures };
+  // Revisions from the session start to now, oldest first.
+  const trail = () => git(['rev-list', '--first-parent', '--reverse', base + '..' + head]).split('\n').filter(Boolean);
+  return { get head() { return head; }, get trail() { return trail(); }, get bounce() { return current.bounce; },
+    get pad() { return pad(); }, get scene() { return structuredClone(current.scene ?? []); },
+    clean, stage, set, undo, redo, futures };
 }

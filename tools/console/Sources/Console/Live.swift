@@ -5,7 +5,8 @@ final class Live: ObservableObject {
   static let installed = Bundle.main.object(forInfoDictionaryKey: "WorkshopLive") as? Bool == true
   static let token = UUID().uuidString + UUID().uuidString
   @Published var supervised = false
-  @Published var pricing = false
+  @Published var builder = "opus"
+  @Published var dailyUsd = 5
   @Published var ready = false
   @Published var starting = false
   @Published var message = NSRunningApplication.runningApplications(withBundleIdentifier: "io.stoudt.WorkshopHost").isEmpty
@@ -19,23 +20,24 @@ final class Live: ObservableObject {
   }
 
   func start() {
-    guard Self.installed, supervised, pricing, !starting, child == nil else { return }
+    guard Self.installed, supervised, !starting, child == nil else { return }
     let task = Process(), input = Pipe(), output = Pipe()
-    let path = "/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/opt/node@24/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    let path = NSHomeDirectory() + "/.local/bin:/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/opt/node@24/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     let script = Bundle.main.resourceURL!.appendingPathComponent("tools/first-spark/live.mjs")
     task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     task.arguments = ["node", script.path]
     task.currentDirectoryURL = Bundle.main.resourceURL
     task.environment = ["PATH": path, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
       "LANG": "en_US.UTF-8", "WORKSHOP_BRIDGE_TOKEN": Self.token,
-      "WORKSHOP_ASTRA_VERIFIED": "supervised-game-only-and-cost"]
+      "WORKSHOP_APPROVED": "supervised-no-personal-details",
+      "WORKSHOP_BUILDER": builder, "WORKSHOP_DAILY_USD": String(dailyUsd)]
     task.standardInput = input
     task.standardOutput = output
     task.standardError = FileHandle.nullDevice
     child = task
     commands = input
     starting = true
-    message = "Checking the host, 1Password and Astra access…"
+    message = builder == "opus" ? "Checking 1Password, Opus 5.6 and the game…" : "Checking the Codex sign-in and the game…"
     do { try task.run() } catch {
       starting = false
       child = nil
@@ -57,7 +59,6 @@ final class Live: ObservableObject {
         self.child = nil
         self.commands = nil
         self.supervised = false
-        self.pricing = false
         if self.ready {
           // Never leave a paired bridge pointed at a port that we no longer own.
           NSApp.terminate(nil)
@@ -66,7 +67,9 @@ final class Live: ObservableObject {
         switch result {
         case "busy": self.message = "Practice is running. Quit Workshop Host on this Mac, then try again."
         case "key": self.message = "Unlock 1Password and check the Workshop key in Private."
-        case "access": self.message = "Could not verify Astra 6.3 access. Check the project key and network."
+        case "access": self.message = "Could not reach Opus 5.6. Check the Workshop key and network."
+        case "codex": self.message = "Sign in to Codex on this Mac, then try again."
+        case "game": self.message = "The game did not build or open. Check Node 24, the session and Chromium in the setup guide."
         default: self.message = "Check Node 24 and the installed First Spark session."
         }
       }
@@ -79,19 +82,28 @@ struct LiveSetup: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Live Workshop").font(.largeTitle.bold())
-      Text("Astra 6.3   •   Training room   •   First Spark")
-      Label("Game-only requests", systemImage: "checkmark.shield").font(.headline)
-      Text("The host checks each request before sending game actions, design options and relative shapes. Audio, transcripts and pointing coordinates stay on your Macs.")
-      Text("OpenAI receives account and network metadata. Standard abuse monitoring may retain requests and responses for up to 30 days, with exceptions.").foregroundStyle(.secondary)
-      Toggle("I’ll supervise play and keep personal information out of this session.", isOn: $live.supervised)
-      Toggle("I verified standard rates are at most $8 input and $40 output per million tokens.", isOn: $live.pricing)
-      Text("Each attempt reserves $0.50. The 10-attempt limit survives restart. Approval expires after four hours.")
+      Text("Training room   •   The AI writes real game code")
+      Picker("Builder", selection: $live.builder) {
+        Text("Opus 5.6 (Workshop key)").tag("opus")
+        Text("Astra 6.3 (backup, Codex sign-in)").tag("astra")
+      }
+      if live.builder == "opus" {
+        Picker("Most to spend today", selection: $live.dailyUsd) {
+          ForEach([5, 10, 20], id: \.self) { Text("$\($0)").tag($0) }
+        }
+      }
+      Text("Each change is written in a separate copy of the game. It must pass its checks and open in a browser before the MacBook gets it.")
+      Text(live.builder == "opus"
+        ? "The words you type, where you pointed and the game code go to Anthropic, which keeps them for up to 30 days."
+        : "The words you type, where you pointed and the game code go to OpenAI under your ChatGPT account and its data settings.")
+        .foregroundStyle(.secondary)
+      Toggle("I’ll type the requests, supervise play and leave out names and personal details.", isOn: $live.supervised)
+      Text("A stopped change counts as $1, or $4 for a showpiece, because its real cost is unknown. Approval ends after four hours.")
+        .foregroundStyle(.secondary)
       HStack {
-        SwiftUI.Link("Data controls", destination: URL(string:"https://developers.openai.com/api/docs/guides/your-data")!)
-        SwiftUI.Link("Astra pricing", destination: URL(string:"https://developers.openai.com/api/docs/models/gpt-6.3-astra")!)
         Spacer()
         Button("Start paused") { live.start() }
-          .buttonStyle(.borderedProminent).disabled(!live.supervised || !live.pricing || live.starting)
+          .buttonStyle(.borderedProminent).disabled(!live.supervised || live.starting)
       }
       Text(live.message).foregroundStyle(.secondary)
     }.padding(32).frame(width: 660).disabled(live.starting)
@@ -101,10 +113,26 @@ struct LiveSetup: View {
 struct LiveControls: View {
   @ObservedObject var room: Room
   @ObservedObject var link: Link
-  let live: Live
+  @ObservedObject var live: Live
+  @State private var showpiece = false
   var body: some View {
+    if room.spending?.showpiece != nil {
+      Toggle("Showpiece", isOn: Binding(get: { showpiece }, set: {
+        showpiece = $0
+        live.send("showpiece " + ($0 ? "on" : "off"))
+      }))
+      .toggleStyle(.switch).fixedSize()
+      .help("Makes the next change look its best. Up to 15 minutes and $4. Turns itself off once that change starts.")
+      // Every status has the host's own answer, so the switch can't drift from it.
+      .onReceive(room.$spending) { showpiece = $0?.showpiece == true }
+    }
+    if live.builder == "opus" {
+      Picker("Daily limit", selection: $live.dailyUsd) {
+        ForEach([5, 10, 20], id: \.self) { Text("$\($0)").tag($0) }
+      }.fixedSize().onChange(of: live.dailyUsd) { live.send("limit \($0)") }
+    }
     Button("Enable Create") { live.send("enable") }
-      .disabled(!link.online || room.enabled || room.reservations == nil)
+      .disabled(!link.online || room.enabled || room.spending == nil)
       .buttonStyle(.borderedProminent)
     Button("Pause") { live.send("pause") }
   }
