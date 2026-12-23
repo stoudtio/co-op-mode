@@ -30,7 +30,7 @@ How you work:
 
 The game:
 - src/game is the rules: state.ts, step.ts (one fixed 1/60 s step), level.ts, tuning.ts, types.ts. It never imports three or touches the DOM. A test enforces that.
-- src/render draws the state: scene.ts wires it together, world.ts is the room, actors.ts is Axel and the robot, palette.ts holds colors. src/input is the keyboard and the on-screen controls. src/main.ts connects them.
+- src/render draws the state: scene.ts wires it together, world.ts is the room, axel.ts is Axel's body and how he moves (axel-face.ts, axel-hair.ts and axel-armor.ts are his parts, axel-paint.ts shades his face and hair), actors.ts is the robot and the plain figure who stands in for Axel in the practice room, palette.ts holds colors. src/input is the keyboard and the on-screen controls. src/main.ts connects them.
 - ${PLACE[room]} Forward is -Z. Unless told otherwise, put new things within view of the start and off Axel's starting spot.
 - GameState is plain data and survives hot reloads. A running game may not have a field you add, so give it a default where it is read.
 - Build everything from code: shapes, materials and particles. No asset files, downloads, new packages or network calls. Dispose of what you create when the view is disposed.
